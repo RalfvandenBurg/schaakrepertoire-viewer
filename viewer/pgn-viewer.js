@@ -1,0 +1,1008 @@
+(function () {
+  const PIECES = {
+    p: ["pawn", "black"],
+    r: ["rook", "black"],
+    n: ["knight", "black"],
+    b: ["bishop", "black"],
+    q: ["queen", "black"],
+    k: ["king", "black"],
+    P: ["pawn", "white"],
+    R: ["rook", "white"],
+    N: ["knight", "white"],
+    B: ["bishop", "white"],
+    Q: ["queen", "white"],
+    K: ["king", "white"]
+  };
+
+  const updateEnginePosition = window.createPgnAnalysis();
+
+  const state = {
+    orientation: "white",
+    pgnText: "",
+    games: [],
+    chapterTargets: new Map(),
+    chapterMarkdown: "",
+    gameIndex: 0,
+    history: [],
+    index: 0,
+    title: "Geen partij geladen",
+    analysisChess: null,
+    selectedSquare: null,
+    legalMoves: [],
+    lastMove: null,
+    drag: null
+  };
+
+  function splitPgnText(pgnText) {
+    const normalized = String(pgnText || "").replace(/\r\n/g, "\n").trim();
+
+    if (!normalized) {
+      return [];
+    }
+
+    const chunks = normalized.split(/(?=^\[Event\s+"[^"]*"\]\s*$)/gm).filter(Boolean);
+
+    if (!chunks.length) {
+      return [normalized];
+    }
+
+    return chunks.map(function (chunk) {
+      return chunk.trim();
+    }).filter(Boolean);
+  }
+
+  function decodeBase64Unicode(value) {
+    const binary = window.atob(value);
+    const bytes = Uint8Array.from(binary, function (char) {
+      return char.charCodeAt(0);
+    });
+
+    return new TextDecoder().decode(bytes);
+  }
+
+  function extractHeaders(pgnText) {
+    const headers = {};
+    const regex = /^\[([^\s]+)\s+"(.*)"\]\s*$/gm;
+    let match = regex.exec(pgnText);
+
+    while (match) {
+      headers[match[1]] = match[2];
+      match = regex.exec(pgnText);
+    }
+
+    return headers;
+  }
+
+  function extractMovetext(pgnText) {
+    return String(pgnText || "")
+      .replace(/^\[[^\n]*\]\s*$/gm, "")
+      .trim();
+  }
+
+  function cleanComment(text) {
+    return text
+      .replace(/\[%[^\]]*\]/g, "")
+      .split(/\r?\n\s*\r?\n/)
+      .map(function (paragraph) { return paragraph.replace(/\s+/g, " ").trim(); })
+      .filter(Boolean)
+      .join("\n\n");
+  }
+
+  function buildMoveTree(movetext, startFen) {
+    const replay = new window.Chess();
+
+    if (startFen && !replay.load(startFen)) {
+      return null;
+    }
+
+    const root = { fen: replay.fen(), label: "Startstelling", comment: "", children: [], parent: null };
+    const variations = [];
+    let current = root;
+    let pendingComment = "";
+    let pendingChapters = [];
+    let skip = false;
+    const tokens = movetext.match(/\{[^}]*\}|;[^\r\n]*|^%[^\r\n]*|[()]|\$\d+|[^\s{}();$]+/gm) || [];
+
+    for (const token of tokens) {
+      if (token === "(") {
+        variations.push({ current, pendingComment, pendingChapters, skip });
+        if (!skip && current.parent) {
+          current = current.parent;
+          replay.load(current.fen);
+        }
+        pendingComment = "";
+        pendingChapters = [];
+        continue;
+      }
+
+      if (token === ")") {
+        const previous = variations.pop();
+        if (previous) {
+          ({ current, pendingComment, pendingChapters, skip } = previous);
+          replay.load(current.fen);
+        }
+        continue;
+      }
+
+      if (skip || token.startsWith("%") || token.startsWith("$")) {
+        continue;
+      }
+
+      if (token.startsWith("{") || token.startsWith(";")) {
+        const chapters = Array.from(token.matchAll(/\[%chapter\s+(\d+\.\d+)\]/g), function (match) {
+          return match[1];
+        });
+        const text = cleanComment(token.startsWith("{") ? token.slice(1, -1) : token.slice(1));
+        const variation = variations[variations.length - 1];
+        if (variation && current === variation.current.parent) {
+          pendingComment = [pendingComment, text].filter(Boolean).join("\n\n");
+          pendingChapters.push(...chapters);
+        } else {
+          current.comment = [current.comment, text].filter(Boolean).join("\n\n");
+          if (chapters.length) {
+            current.chapters = (current.chapters || []).concat(chapters);
+          }
+        }
+        continue;
+      }
+
+      const san = token.replace(/^\d+\.+/, "").replace(/^\.{1,3}$/, "");
+      if (!san || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(san)) {
+        continue;
+      }
+
+      const moveNumber = current.fen.split(" ")[5];
+      const move = replay.move(san, { sloppy: true });
+      if (!move) {
+        skip = true;
+        continue;
+      }
+
+      const node = {
+        fen: replay.fen(),
+        san: move.san,
+        label: `${moveNumber}${move.color === "w" ? "." : "..."}${move.san}`,
+        comment: pendingComment,
+        children: [],
+        parent: current
+      };
+      if (pendingChapters.length) {
+        node.chapters = pendingChapters;
+      }
+      current.children.push(node);
+      current = node;
+      pendingComment = "";
+      pendingChapters = [];
+    }
+
+    return root;
+  }
+
+  function extendLine(prefix, next) {
+    const line = prefix.slice();
+    while (next) {
+      line.push(next);
+      next = next.children[0];
+    }
+    return line;
+  }
+
+  function goToMove(index) {
+    state.index = Math.min(Math.max(0, index), Math.max(0, state.history.length - 1));
+    ensureAnalysisState();
+    renderState();
+  }
+
+  function chooseContinuation(choice) {
+    const current = state.history[state.index];
+    const next = current?.children[choice];
+    if (!next) {
+      return;
+    }
+
+    if (state.history[state.index + 1] !== next) {
+      state.history = extendLine(state.history.slice(0, state.index + 1), next);
+    }
+    goToMove(state.index + 1);
+  }
+
+  function squareToCoords(square, orientation) {
+    const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const fileIndex = files.indexOf(square[0]);
+    const rankIndex = 8 - Number(square[1]);
+
+    return {
+      file: orientation === "black" ? 7 - fileIndex : fileIndex,
+      rank: orientation === "black" ? 7 - rankIndex : rankIndex
+    };
+  }
+
+  function indicesToSquare(fileIndex, rankIndex, orientation) {
+    const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const boardFile = orientation === "black" ? 7 - fileIndex : fileIndex;
+    const boardRank = orientation === "black" ? 7 - rankIndex : rankIndex;
+
+    return `${files[boardFile]}${8 - boardRank}`;
+  }
+
+  function createOverlaySquare(className, squareName, orientation) {
+    const coords = squareToCoords(squareName, orientation);
+    const square = document.createElement("square");
+
+    square.className = className;
+    square.style.transform = `translate(${coords.file * 100}%, ${coords.rank * 100}%)`;
+    return square;
+  }
+
+  function createPieceElement(pieceData, transformValue, extraClassName) {
+    const piece = document.createElement("piece");
+
+    piece.className = `${pieceData[0]} ${pieceData[1]}${extraClassName ? ` ${extraClassName}` : ""}`;
+    piece.style.transform = transformValue;
+    return piece;
+  }
+
+  function createDraggingPiece(boardElement) {
+    if (!state.drag) {
+      return null;
+    }
+
+    const boardRect = boardElement.getBoundingClientRect();
+    const squareSize = boardRect.width / 8;
+    const offsetX = state.drag.clientX - boardRect.left - squareSize / 2;
+    const offsetY = state.drag.clientY - boardRect.top - squareSize / 2;
+
+    return createPieceElement(state.drag.pieceData, `translate(${offsetX}px, ${offsetY}px)`, "dragging");
+  }
+
+  function getSquareFromPointer(boardElement, clientX, clientY) {
+    const boardRect = boardElement.getBoundingClientRect();
+
+    if (!boardRect.width || !boardRect.height) {
+      return null;
+    }
+
+    const x = Math.min(Math.max(clientX - boardRect.left, 0), boardRect.width - 1);
+    const y = Math.min(Math.max(clientY - boardRect.top, 0), boardRect.height - 1);
+    const fileIndex = Math.floor((x / boardRect.width) * 8);
+    const rankIndex = Math.floor((y / boardRect.height) * 8);
+
+    return indicesToSquare(fileIndex, rankIndex, state.orientation);
+  }
+
+  function ensureAnalysisState() {
+    const current = state.history[state.index];
+
+    if (!current) {
+      state.analysisChess = null;
+      return null;
+    }
+
+    const chess = new window.Chess();
+
+    if (!chess.load(current.fen)) {
+      state.analysisChess = null;
+      return null;
+    }
+
+    state.analysisChess = chess;
+    state.selectedSquare = null;
+    state.legalMoves = [];
+    state.lastMove = null;
+    state.drag = null;
+    return chess;
+  }
+
+  function updateBoardStatus() {
+    const statusElement = document.querySelector("[data-pgn-board-status]");
+
+    if (!statusElement || !state.analysisChess) {
+      return;
+    }
+
+    if (state.analysisChess.in_checkmate()) {
+      statusElement.textContent = `Mat. ${state.analysisChess.turn() === "w" ? "Wit" : "Zwart"} is aan zet en staat mat.`;
+      return;
+    }
+
+    if (state.analysisChess.in_draw()) {
+      statusElement.textContent = "Remisestelling.";
+      return;
+    }
+
+    const turnLabel = state.analysisChess.turn() === "w" ? "Wit" : "Zwart";
+    const suffix = state.analysisChess.in_check() ? " schaak" : " aan zet";
+    statusElement.textContent = `${turnLabel}${suffix}`;
+  }
+
+  function renderFenBoard(boardElement, fen, orientation) {
+    const placement = fen.split(" ")[0];
+    const rows = placement.split("/");
+    const files = orientation === "black" ? ["h", "g", "f", "e", "d", "c", "b", "a"] : ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const boardLayer = boardElement.querySelector("cg-board");
+    const ranks = boardElement.querySelector("coords.ranks");
+    const fileCoords = boardElement.querySelector("coords.files");
+
+    if (!boardLayer) {
+      return;
+    }
+
+    boardLayer.innerHTML = "";
+    boardElement.classList.toggle("orientation-white", orientation === "white");
+    boardElement.classList.toggle("orientation-black", orientation === "black");
+  boardElement.classList.add("board-interactive");
+
+    if (ranks) {
+      ranks.innerHTML = "";
+      const rankValues = orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+
+      for (const rank of rankValues) {
+        const coord = document.createElement("coord");
+        coord.textContent = String(rank);
+        ranks.appendChild(coord);
+      }
+    }
+
+    if (fileCoords) {
+      fileCoords.innerHTML = "";
+      files.forEach(function (file) {
+        const coord = document.createElement("coord");
+        coord.textContent = file;
+        fileCoords.appendChild(coord);
+      });
+    }
+
+    if (state.lastMove) {
+      boardLayer.appendChild(createOverlaySquare("last-move", state.lastMove.from, orientation));
+      boardLayer.appendChild(createOverlaySquare("last-move", state.lastMove.to, orientation));
+    }
+
+    if (state.selectedSquare) {
+      boardLayer.appendChild(createOverlaySquare("selected", state.selectedSquare, orientation));
+    }
+
+    state.legalMoves.forEach(function (move) {
+      const className = move.captured ? "move-dest oc" : "move-dest";
+      boardLayer.appendChild(createOverlaySquare(className, move.to, orientation));
+    });
+
+    if (state.analysisChess && state.analysisChess.in_check()) {
+      const checkColor = state.analysisChess.turn();
+      let kingSquare = null;
+
+      for (const squareName of state.analysisChess.SQUARES) {
+        const piece = state.analysisChess.get(squareName);
+
+        if (piece && piece.type === "k" && piece.color === checkColor) {
+          kingSquare = squareName;
+          break;
+        }
+      }
+
+      if (kingSquare) {
+        boardLayer.appendChild(createOverlaySquare("check", kingSquare, orientation));
+      }
+    }
+
+    rows.forEach(function (row, rowIndex) {
+      let fileIndex = 0;
+
+      row.split("").forEach(function (char) {
+        if (/\d/.test(char)) {
+          fileIndex += Number(char);
+          return;
+        }
+
+        const pieceData = PIECES[char];
+        const squareName = `${["a", "b", "c", "d", "e", "f", "g", "h"][fileIndex]}${8 - rowIndex}`;
+
+        if (!pieceData) {
+          fileIndex += 1;
+          return;
+        }
+
+        if (state.drag && state.drag.from === squareName) {
+          fileIndex += 1;
+          return;
+        }
+
+        const renderFileIndex = orientation === "black" ? 7 - fileIndex : fileIndex;
+        const renderRowIndex = orientation === "black" ? 7 - rowIndex : rowIndex;
+
+        const piece = createPieceElement(pieceData, `translate(${renderFileIndex * 100}%, ${renderRowIndex * 100}%)`);
+        boardLayer.appendChild(piece);
+        fileIndex += 1;
+      });
+    });
+
+    const draggingPiece = createDraggingPiece(boardElement);
+
+    if (draggingPiece) {
+      boardLayer.appendChild(draggingPiece);
+    }
+
+    updateBoardStatus();
+  }
+
+  function parsePgn(pgnText) {
+    const headers = extractHeaders(pgnText);
+    const root = buildMoveTree(extractMovetext(pgnText), headers.FEN || headers.Fen);
+    if (!root || (!root.children.length && !headers.FEN && !headers.Fen)) {
+      return null;
+    }
+
+    return {
+      headers,
+      root,
+      title: (headers.Event && headers.Event !== "?" ? headers.Event : "") ||
+        [headers.White, headers.Black].filter(Boolean).join(" - ") || "PGN-partij"
+    };
+  }
+
+  function updateMoveList() {
+    const container = document.querySelector("[data-pgn-move-list]");
+
+    if (!container) {
+      return;
+    }
+
+    container.innerHTML = "";
+
+    if (state.history.length <= 1) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (let moveIndex = 1; moveIndex < state.history.length; moveIndex += 1) {
+      const move = state.history[moveIndex];
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "pgn-move-button";
+      button.dataset.moveIndex = String(moveIndex);
+      button.textContent = move.label;
+
+      if (move.comment) {
+        button.classList.add("has-comment");
+      }
+
+      if (move.children.length > 1) {
+        button.classList.add("has-branches");
+        button.title = "Meerdere vervolgzetten";
+      }
+
+      if (moveIndex === state.index) {
+        button.setAttribute("aria-current", "step");
+        button.classList.add("is-active");
+      }
+
+      fragment.appendChild(button);
+    }
+
+    container.appendChild(fragment);
+  }
+
+  function setActiveGame(gameIndex) {
+    const selectedGame = state.games[gameIndex];
+
+    if (!selectedGame) {
+      state.history = [];
+      state.index = 0;
+      state.title = "Geen partij geladen";
+      state.gameIndex = 0;
+      ensureAnalysisState();
+      renderState();
+      return;
+    }
+
+    state.gameIndex = gameIndex;
+    state.pgnText = selectedGame.pgnText;
+    state.history = extendLine([], selectedGame.root);
+    state.index = 0;
+    state.title = selectedGame.title;
+    ensureAnalysisState();
+    renderState();
+  }
+
+  function updateGameSelector() {
+    const gameControl = document.querySelector("[data-pgn-game-control]");
+    const gameSelect = document.querySelector("[data-pgn-game]");
+
+    if (!gameControl || !gameSelect) {
+      return;
+    }
+
+    gameSelect.innerHTML = "";
+
+    if (state.games.length <= 1) {
+      gameControl.hidden = true;
+      return;
+    }
+
+    state.games.forEach(function (game, index) {
+      const option = document.createElement("option");
+
+      option.value = String(index);
+      option.textContent = game.title;
+
+      if (index === state.gameIndex) {
+        option.selected = true;
+      }
+
+      gameSelect.appendChild(option);
+    });
+
+    gameControl.hidden = false;
+  }
+
+  function renderBranchControls() {
+    const control = document.querySelector("[data-pgn-branches]");
+    if (!control) {
+      return;
+    }
+
+    const current = state.history[state.index];
+    const choices = current?.children || [];
+    control.hidden = choices.length < 2;
+    control.replaceChildren();
+
+    if (choices.length > 1) {
+      const label = document.createElement("p");
+      label.textContent = "Kies een vervolgzet";
+      const buttons = document.createElement("div");
+      buttons.className = "pgn-variation-choices";
+
+      choices.forEach(function (entry, index) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pgn-variation-button";
+        button.dataset.branchChoice = String(index);
+        button.textContent = index === 0 ? `${entry.label} · Hoofdlijn` : entry.label;
+        if (entry === state.history[state.index + 1]) {
+          button.classList.add("is-selected");
+        }
+        buttons.appendChild(button);
+      });
+
+      control.append(label, buttons);
+    }
+
+    const lastFork = state.history.slice(0, state.index).findLastIndex(function (entry) {
+      return entry.children.length > 1;
+    });
+    const mainLineFork = state.history.findIndex(function (entry, index) {
+      const next = state.history[index + 1];
+      return next && next !== entry.children[0];
+    });
+
+    for (const [action, disabled] of [
+      ["fork", lastFork < 0],
+      ["mainline", mainLineFork < 0],
+      ["start", state.index === 0],
+      ["prev", state.index === 0],
+      ["next", state.index >= state.history.length - 1],
+      ["end", state.index >= state.history.length - 1]
+    ]) {
+      const button = document.querySelector(`[data-nav="${action}"]`);
+      if (button) {
+        button.disabled = disabled;
+        if (action === "fork") button.dataset.forkIndex = String(lastFork);
+        if (action === "mainline") button.dataset.forkIndex = String(mainLineFork);
+      }
+    }
+  }
+
+  function indexChapters(games) {
+    const targets = new Map();
+
+    function remember(chapter, node, gameIndex) {
+      if (!targets.has(chapter)) {
+        targets.set(chapter, { node, gameIndex });
+      }
+    }
+
+    games.forEach(function (game, gameIndex) {
+      const chapter = game.headers.Event?.match(/^(\d+\.\d+)(?![\d.])/);
+      if (chapter) {
+        remember(chapter[1], game.root, gameIndex);
+      }
+    });
+
+    games.forEach(function (game, gameIndex) {
+      const remaining = [game.root];
+      while (remaining.length) {
+        const node = remaining.pop();
+        for (const chapter of node.chapters || []) {
+          remember(chapter, node, gameIndex);
+        }
+        remaining.push(...node.children);
+      }
+    });
+
+    return targets;
+  }
+
+  function getChapterTextUrl(node, documentNumber) {
+    const url = new URL("./repertoire-viewer.html", window.location.href);
+    const game = state.games[state.gameIndex];
+    let chapter;
+    for (let position = node; position && !chapter; position = position.parent) {
+      chapter = position.chapters?.find(section => section.startsWith(`${documentNumber}.`));
+    }
+    const gameChapter = game?.headers.Event?.match(/^(\d+\.\d+)(?![\d.])/)?.[1];
+    chapter ||= gameChapter?.startsWith(`${documentNumber}.`) ? gameChapter : null;
+
+    const documentId = `hoofdstuk-${documentNumber}`;
+    url.searchParams.set("document", documentId);
+    if (state.chapterMarkdown && (state.chapterDocument || "hoofdstuk-10") === documentId) {
+      url.searchParams.set("markdown", state.chapterMarkdown);
+    }
+    if (chapter) {
+      url.hash = `hoofdstuk-${chapter}`;
+    }
+    return url.href;
+  }
+
+  function renderComment(container, node) {
+    const comment = node?.comment || "";
+    container.replaceChildren();
+    container.hidden = !comment;
+    let offset = 0;
+    const references = /(?:\.\.\/(?:Benoni|Hollands)\/)?03-hoofdstuk-(?<document>10|11)-vertaald\.md\b|(?<chapter>(?<![\p{L}\d.])\d+\.\d+(?![\p{L}\d]|\.\d))/gu;
+    for (const match of comment.matchAll(references)) {
+      const chapter = match.groups.chapter;
+      if (chapter && !state.chapterTargets.has(chapter)) {
+        continue;
+      }
+
+      container.append(comment.slice(offset, match.index));
+      const link = document.createElement("a");
+      link.textContent = match[0];
+      if (chapter) {
+        link.href = `#hoofdstuk-${chapter}`;
+        link.dataset.chapterLink = chapter;
+        link.title = `Naar hoofdstuk ${chapter}`;
+      } else {
+        link.href = getChapterTextUrl(node, match.groups.document);
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.title = "Open de Nederlandse hoofdstuktekst";
+      }
+      container.appendChild(link);
+      offset = match.index + match[0].length;
+    }
+    container.append(comment.slice(offset));
+  }
+
+  function openChapter(chapter) {
+    const target = state.chapterTargets.get(chapter);
+    if (!target) {
+      return;
+    }
+
+    const prefix = [];
+    for (let node = target.node.parent; node; node = node.parent) {
+      prefix.push(node);
+    }
+
+    state.gameIndex = target.gameIndex;
+    state.title = state.games[target.gameIndex].title;
+    state.history = extendLine(prefix.reverse(), target.node);
+    goToMove(prefix.length);
+    updateGameSelector();
+  }
+
+  function renderState() {
+    const board = document.querySelector("[data-pgn-board]");
+    const title = document.querySelector("[data-pgn-title]");
+    const progress = document.querySelector("[data-pgn-progress]");
+    const currentMove = document.querySelector("[data-pgn-current-move]");
+    const commentBox = document.querySelector("[data-pgn-comment]");
+
+    if (board && state.analysisChess) {
+      renderFenBoard(board, state.analysisChess.fen(), state.orientation);
+    }
+
+    if (title) {
+      title.textContent = state.title;
+    }
+
+    if (progress) {
+      progress.textContent = `${state.index} / ${Math.max(state.history.length - 1, 0)}`;
+    }
+
+    if (currentMove) {
+      currentMove.textContent = state.history[state.index]?.label || "Startstelling";
+    }
+
+    if (commentBox) {
+      renderComment(commentBox, state.history[state.index]);
+    }
+
+    updateEnginePosition(state.analysisChess?.fen() ?? null);
+    renderBranchControls();
+    updateMoveList();
+  }
+
+  function loadPgnText(pgnText, sourceLabel) {
+    const parsedGames = splitPgnText(pgnText).map(function (chunk) {
+      const parsed = parsePgn(chunk);
+
+      if (!parsed) {
+        return null;
+      }
+
+      return {
+        pgnText: chunk,
+        root: parsed.root,
+        title: parsed.title,
+        headers: parsed.headers
+      };
+    }).filter(Boolean);
+    const status = document.querySelector("[data-pgn-status]");
+
+    if (!parsedGames.length) {
+      if (status) {
+        status.textContent = "PGN kon niet worden ingelezen.";
+      }
+      return;
+    }
+
+    state.games = parsedGames;
+    state.chapterTargets = indexChapters(parsedGames);
+    setActiveGame(0);
+    updateGameSelector();
+
+    if (status) {
+      status.textContent = parsedGames.length > 1
+        ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
+        : sourceLabel;
+    }
+  }
+
+  async function tryLoadFromQuery() {
+    const params = new URLSearchParams(window.location.search);
+    const pgnParam = params.get("pgn");
+    state.chapterMarkdown = params.get("markdown") || "";
+    state.chapterDocument = params.get("document") || "";
+    const sourceParam = params.get("source");
+    const status = document.querySelector("[data-pgn-status]");
+
+    if (pgnParam) {
+      loadPgnText(decodeBase64Unicode(pgnParam), "PGN geladen uit viewer-link.");
+      return true;
+    }
+
+    if (sourceParam && window.location.protocol !== "file:") {
+      const response = await fetch(sourceParam);
+
+      if (response.ok) {
+        loadPgnText(await response.text(), `PGN geladen uit: ${sourceParam}`);
+        return true;
+      }
+    }
+
+    if (sourceParam && status) {
+      status.textContent = `Automatisch laden van lokaal PGN werkt hier niet. Kies het bestand handmatig, of gebruik dit pad: ${sourceParam}`;
+    }
+
+    return false;
+  }
+
+  function bindControls() {
+    const picker = document.querySelector("#pgn-file");
+    const gameSelect = document.querySelector("[data-pgn-game]");
+    const orientation = document.querySelector("[data-pgn-orientation]");
+    const moveList = document.querySelector("[data-pgn-move-list]");
+    const board = document.querySelector("[data-pgn-board]");
+    const resetButton = document.querySelector("[data-pgn-reset]");
+    const branches = document.querySelector("[data-pgn-branches]");
+
+    if (picker) {
+      picker.addEventListener("change", async function () {
+        const files = Array.from(picker.files || []);
+        if (!files.length) {
+          return;
+        }
+
+        try {
+          const contents = await Promise.all(files.map(function (file) { return file.text(); }));
+          loadPgnText(contents.join("\n\n"), `PGN geladen uit: ${files.map(function (file) { return file.name; }).join(", ")}.`);
+        } catch {
+          document.querySelector("[data-pgn-status]").textContent = "Het PGN-bestand kon niet worden geopend.";
+        }
+      });
+    }
+
+    const commentBox = document.querySelector("[data-pgn-comment]");
+    if (commentBox) {
+      commentBox.addEventListener("click", function (event) {
+        const link = event.target.closest("[data-chapter-link]");
+        if (link) {
+          event.preventDefault();
+          openChapter(link.dataset.chapterLink);
+        }
+      });
+    }
+
+    if (orientation) {
+      orientation.addEventListener("change", function () {
+        state.orientation = orientation.value === "black" ? "black" : "white";
+        renderState();
+      });
+    }
+
+    if (gameSelect) {
+      gameSelect.addEventListener("change", function () {
+        const nextIndex = Number(gameSelect.value);
+
+        if (!Number.isInteger(nextIndex)) {
+          return;
+        }
+
+        setActiveGame(nextIndex);
+        updateGameSelector();
+      });
+    }
+
+    document.querySelectorAll("[data-nav]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const action = button.dataset.nav;
+        if (action === "mainline") {
+          state.history = extendLine([], state.history[0]);
+        }
+
+        const positions = {
+          start: 0,
+          prev: state.index - 1,
+          next: state.index + 1,
+          end: state.history.length - 1,
+          fork: Number(button.dataset.forkIndex),
+          mainline: Number(button.dataset.forkIndex)
+        };
+        goToMove(positions[action]);
+      });
+    });
+
+    if (moveList) {
+      moveList.addEventListener("click", function (event) {
+        const target = event.target;
+
+        if (!(target instanceof HTMLElement) || !target.dataset.moveIndex) {
+          return;
+        }
+
+        goToMove(Number(target.dataset.moveIndex));
+      });
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener("click", function () {
+        goToMove(state.index);
+      });
+    }
+
+    if (branches) {
+      branches.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-branch-choice]");
+        if (button) {
+          chooseContinuation(Number(button.dataset.branchChoice));
+        }
+      });
+    }
+
+    document.addEventListener("keydown", function (event) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.target.closest("input, select, textarea, [contenteditable]")) {
+        return;
+      }
+
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        goToMove(state.index + (event.key === "ArrowLeft" ? -1 : 1));
+      }
+    });
+
+    if (board) {
+      board.addEventListener("pointerdown", function (event) {
+        if (!state.analysisChess) {
+          return;
+        }
+
+        const squareName = getSquareFromPointer(board, event.clientX, event.clientY);
+
+        if (!squareName) {
+          return;
+        }
+
+        const piece = state.analysisChess.get(squareName);
+
+        if (piece && piece.color === state.analysisChess.turn()) {
+          state.selectedSquare = squareName;
+          state.legalMoves = state.analysisChess.moves({ square: squareName, verbose: true });
+          state.drag = {
+            pointerId: event.pointerId,
+            from: squareName,
+            pieceData: PIECES[piece.color === "w" ? piece.type.toUpperCase() : piece.type],
+            clientX: event.clientX,
+            clientY: event.clientY
+          };
+          board.setPointerCapture(event.pointerId);
+          event.preventDefault();
+          renderState();
+          return;
+        }
+
+        state.selectedSquare = null;
+        state.legalMoves = [];
+        renderState();
+      });
+
+      board.addEventListener("pointermove", function (event) {
+        if (!state.analysisChess || !state.drag || state.drag.pointerId !== event.pointerId) {
+          return;
+        }
+
+        state.drag.clientX = event.clientX;
+        state.drag.clientY = event.clientY;
+        renderState();
+      });
+
+      board.addEventListener("pointerup", function (event) {
+        if (!state.analysisChess || !state.drag || state.drag.pointerId !== event.pointerId) {
+          return;
+        }
+
+        const squareName = getSquareFromPointer(board, event.clientX, event.clientY);
+        const selectedMove = squareName ? state.legalMoves.find(function (move) {
+          return move.to === squareName;
+        }) : null;
+        const piece = squareName ? state.analysisChess.get(squareName) : null;
+
+        if (selectedMove) {
+          const move = state.analysisChess.move({
+            from: state.selectedSquare,
+            to: squareName,
+            promotion: "q"
+          });
+
+          if (move) {
+            state.lastMove = { from: move.from, to: move.to };
+          }
+
+          state.selectedSquare = null;
+          state.legalMoves = [];
+        } else if (piece && piece.color === state.analysisChess.turn()) {
+          state.selectedSquare = squareName;
+          state.legalMoves = state.analysisChess.moves({ square: squareName, verbose: true });
+        } else {
+          state.selectedSquare = null;
+          state.legalMoves = [];
+        }
+
+        state.drag = null;
+        board.releasePointerCapture(event.pointerId);
+        renderState();
+      });
+
+      board.addEventListener("pointercancel", function (event) {
+        if (!state.analysisChess || !state.drag || state.drag.pointerId !== event.pointerId) {
+          return;
+        }
+
+        state.drag = null;
+        renderState();
+      });
+    }
+  }
+
+  async function main() {
+    bindControls();
+    renderState();
+    await tryLoadFromQuery();
+  }
+
+  window.PgnViewer = {open: loadPgnText};
+  main();
+})();
