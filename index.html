@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=bord-eerst">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=zetmarkering">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -87,8 +87,7 @@
             </div>
             <div class="pgn-move-info">
               <p class="board-title" data-pgn-title>Geen partij geladen</p>
-              <p class="pgn-current-move" data-pgn-current-move>Startstelling</p>
-              <span class="board-status" data-pgn-board-status></span>
+              <span class="visually-hidden" data-pgn-board-status role="status"></span>
               <div class="pgn-comment" data-pgn-comment hidden></div>
             </div>
             <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
@@ -130,7 +129,7 @@
   <script src="./viewer/repertoire-orientation.js"></script>
   <script src="./viewer/chess-markdown-viewer.js?v=bord-eerst"></script>
   <script src="./viewer/pgn-engine.js"></script>
-  <script src="./viewer/pgn-viewer.js?v=bord-eerst"></script>
+  <script src="./viewer/pgn-viewer.js?v=zetmarkering"></script>
   <script src="./viewer/msal-browser.min.js"></script>
   <script src="./viewer/onedrive.js?v=bord-eerst"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>

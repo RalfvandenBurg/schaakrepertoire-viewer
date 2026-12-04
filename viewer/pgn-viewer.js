@@ -162,6 +162,7 @@
       const node = {
         fen: replay.fen(),
         san: move.san,
+        move,
         label: `${moveNumber}${move.color === "w" ? "." : "..."}${move.san}`,
         comment: pendingComment,
         children: [],
@@ -289,31 +290,24 @@
     state.analysisChess = chess;
     state.selectedSquare = null;
     state.legalMoves = [];
-    state.lastMove = null;
+    state.lastMove = current.move || null;
     state.drag = null;
     return chess;
   }
 
   function updateBoardStatus() {
-    const statusElement = document.querySelector("[data-pgn-board-status]");
+    const status = document.querySelector("[data-pgn-board-status]");
+    const chess = state.analysisChess;
+    const turn = chess.turn() === "w" ? "Wit" : "Zwart";
+    const current = state.history[state.index];
+    const move = state.lastMove === current?.move ? current.label : state.lastMove?.san;
+    let position = `${turn} aan zet.`;
 
-    if (!statusElement || !state.analysisChess) {
-      return;
-    }
+    if (chess.in_checkmate()) position = `${turn} staat mat.`;
+    else if (chess.in_draw()) position = "Remisestelling.";
+    else if (chess.in_check()) position = `${turn} staat schaak.`;
 
-    if (state.analysisChess.in_checkmate()) {
-      statusElement.textContent = `Mat. ${state.analysisChess.turn() === "w" ? "Wit" : "Zwart"} is aan zet en staat mat.`;
-      return;
-    }
-
-    if (state.analysisChess.in_draw()) {
-      statusElement.textContent = "Remisestelling.";
-      return;
-    }
-
-    const turnLabel = state.analysisChess.turn() === "w" ? "Wit" : "Zwart";
-    const suffix = state.analysisChess.in_check() ? " schaak" : " aan zet";
-    statusElement.textContent = `${turnLabel}${suffix}`;
+    status.textContent = move ? `${move}. ${position}` : position;
   }
 
   function renderFenBoard(boardElement, fen, orientation) {
@@ -354,8 +348,8 @@
     }
 
     if (state.lastMove) {
-      boardLayer.appendChild(createOverlaySquare("last-move", state.lastMove.from, orientation));
-      boardLayer.appendChild(createOverlaySquare("last-move", state.lastMove.to, orientation));
+      boardLayer.appendChild(createOverlaySquare("last-move last-move-from", state.lastMove.from, orientation));
+      boardLayer.appendChild(createOverlaySquare("last-move last-move-to", state.lastMove.to, orientation));
     }
 
     if (state.selectedSquare) {
@@ -698,7 +692,6 @@
     const board = document.querySelector("[data-pgn-board]");
     const title = document.querySelector("[data-pgn-title]");
     const progress = document.querySelector("[data-pgn-progress]");
-    const currentMove = document.querySelector("[data-pgn-current-move]");
     const commentBox = document.querySelector("[data-pgn-comment]");
 
     if (board && state.analysisChess) {
@@ -711,10 +704,6 @@
 
     if (progress) {
       progress.textContent = `${state.index} / ${Math.max(state.history.length - 1, 0)}`;
-    }
-
-    if (currentMove) {
-      currentMove.textContent = state.history[state.index]?.label || "Startstelling";
     }
 
     if (commentBox) {
@@ -979,7 +968,7 @@
           });
 
           if (move) {
-            state.lastMove = { from: move.from, to: move.to };
+            state.lastMove = move;
           }
 
           state.selectedSquare = null;
