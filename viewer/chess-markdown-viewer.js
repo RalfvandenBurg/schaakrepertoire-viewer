@@ -241,6 +241,8 @@
         const href = link.dataset.resolvedHref || link.getAttribute("href") || "";
         const resolvedHref = resolvePgnHref(href) || href;
         const viewerUrl = getPgnViewerUrl();
+        const orientation = root.dataset.repertoireOrientation || repertoireOrientationFromPath(resolvedHref);
+        if (orientation) viewerUrl.searchParams.set("orientation", orientation);
 
         if (resolvedHref && window.location.protocol !== "file:" && !/^file:/i.test(resolvedHref)) {
           viewerUrl.searchParams.set("source", resolvedHref);
@@ -1029,7 +1031,7 @@
 
   function renderMarkdown(root, markdown) {
     const settings = extractMarkdownSettings(markdown);
-    const effectiveOrientation = getEffectiveOrientation(settings.orientation);
+    const effectiveOrientation = getEffectiveOrientation(root.dataset.repertoireOrientation || settings.orientation);
     const linkedSource = root.dataset.linkedSource;
     markdownBasePath = normalizeBasePath(settings.basePath || linkedSource);
 
@@ -1089,7 +1091,7 @@
       reader.onload = function () {
         const markdown = String(reader.result || "");
 
-        window.RepertoireViewer.open(markdown, `Geladen uit lokaal bestand: ${file.name}`, "local");
+        window.RepertoireViewer.open(markdown, `Geladen uit lokaal bestand: ${file.name}`, { source: "local" });
       };
       reader.onerror = function () {
         root.innerHTML = "<p><strong>Viewer-fout:</strong> kon lokaal markdownbestand niet lezen.</p>";
@@ -1116,6 +1118,7 @@
 
     if (linkedChapter) {
       root.dataset.linkedSource = new URL(linkedChapter.path, window.location.href).href;
+      root.dataset.repertoireOrientation = repertoireOrientationFromPath(linkedChapter.path) || "";
       const payload = params.get("markdown");
       if (payload) {
         root.dataset.currentMarkdown = decodeBase64Unicode(payload);
@@ -1162,12 +1165,18 @@
     }
   }
 
-  window.RepertoireViewer = {open(markdown, label, source = "onedrive") {
+  window.RepertoireViewer = {open(markdown, label, { source = "onedrive", orientation = null } = {}) {
     const root = document.querySelector('[data-markdown-root]');
     root.dataset.oneDrive = String(source === "onedrive");
     root.dataset.archiveZip = String(source === "zip");
     root.dataset.linkedSource = "";
     root.dataset.currentMarkdown = markdown;
+    root.dataset.repertoireOrientation = orientation || "";
+    const control = document.querySelector("[data-board-orientation]");
+    if (orientation && control) {
+      control.value = "auto";
+      updateBoardOrientation(control.value);
+    }
     renderMarkdown(root, markdown);
     document.querySelector('[data-viewer-status]').textContent = label;
     const shouldScroll = document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown", cancelable: true }));

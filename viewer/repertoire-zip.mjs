@@ -22,7 +22,8 @@ export function readRepertoireZip(bytes, unzip) {
   const paths = Object.keys(entries);
   if (!paths.length) throw new Error("De ZIP bevat geen Markdown- of PGN-bestanden.");
   const firstFolder = paths[0].split("/")[0] + "/";
-  const offset = paths.every(path => path.startsWith(firstFolder)) ? firstFolder.length : 0;
+  const sideFolder = /^(wit|zwart)\/$/i.test(firstFolder);
+  const offset = !sideFolder && paths.every(path => path.startsWith(firstFolder)) ? firstFolder.length : 0;
   return new Map(paths.map(path => [path.slice(offset), entries[path]]));
 }
 
@@ -127,7 +128,8 @@ if (panel) {
     const viewer = isPgn(path) ? window.PgnViewer : window.RepertoireViewer;
     activePath = path;
     renderFolder(path.slice(0, path.lastIndexOf("/") + 1));
-    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), "zip");
+    const orientation = repertoireOrientationFromPath(path);
+    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), { source: "zip", orientation });
   }
 
   async function run(action) {

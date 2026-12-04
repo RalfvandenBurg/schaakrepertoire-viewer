@@ -449,3 +449,29 @@ button,select {min-height:44px;}
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.viewer-shell:has(> [data-browse-pane][hidden]) {
+  padding-top: 0;
+}
+
+.pgn-move-info {
+  display: grid;
+  gap: 4px;
+}
+
+.pgn-current-move {
+  margin: 0;
+}
+
+.viewer-options {
+  padding: 8px 0;
+}
+
+.viewer-options summary {
+  cursor: pointer;
+}
+
+.viewer-options .viewer-control,
+.viewer-options .viewer-status {
+  margin: 8px 0;
+}

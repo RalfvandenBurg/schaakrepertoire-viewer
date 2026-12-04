@@ -18,6 +18,7 @@
 
   const state = {
     orientation: "white",
+    sourceOrientation: "white",
     pgnText: "",
     games: [],
     chapterTargets: new Map(),
@@ -725,7 +726,7 @@
     updateMoveList();
   }
 
-  function loadPgnText(pgnText, sourceLabel) {
+  function loadPgnText(pgnText, sourceLabel, { orientation = null } = {}) {
     const parsedGames = splitPgnText(pgnText).map(function (chunk) {
       const parsed = parsePgn(chunk);
 
@@ -745,10 +746,15 @@
     if (!parsedGames.length) {
       if (status) {
         status.textContent = "PGN kon niet worden ingelezen.";
+        status.closest("details")?.setAttribute("open", "");
       }
       return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
     }
 
+    state.sourceOrientation = orientation === "black" ? "black" : "white";
+    const control = document.querySelector("[data-pgn-orientation]");
+    if (orientation) control.value = "auto";
+    state.orientation = control.value === "auto" ? state.sourceOrientation : control.value;
     state.games = parsedGames;
     state.chapterTargets = indexChapters(parsedGames);
     setActiveGame(0);
@@ -768,10 +774,14 @@
     state.chapterMarkdown = params.get("markdown") || "";
     state.chapterDocument = params.get("document") || "";
     const sourceParam = params.get("source");
+    const orientationParam = params.get("orientation");
+    const orientation = ["black", "white"].includes(orientationParam)
+      ? orientationParam
+      : repertoireOrientationFromPath(sourceParam ? new URL(sourceParam, window.location.href).pathname : "");
     const status = document.querySelector("[data-pgn-status]");
 
     if (pgnParam) {
-      loadPgnText(decodeBase64Unicode(pgnParam), "PGN geladen uit viewer-link.");
+      loadPgnText(decodeBase64Unicode(pgnParam), "PGN geladen uit viewer-link.", { orientation });
       return true;
     }
 
@@ -779,7 +789,7 @@
       const response = await fetch(sourceParam);
 
       if (response.ok) {
-        loadPgnText(await response.text(), `PGN geladen uit: ${sourceParam}`);
+        loadPgnText(await response.text(), `PGN geladen uit: ${sourceParam}`, { orientation });
         return true;
       }
     }
@@ -829,7 +839,7 @@
 
     if (orientation) {
       orientation.addEventListener("change", function () {
-        state.orientation = orientation.value === "black" ? "black" : "white";
+        state.orientation = orientation.value === "auto" ? state.sourceOrientation : orientation.value;
         renderState();
       });
     }

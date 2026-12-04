@@ -4,22 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=enkel-scherm">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=bord-eerst">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
 </head>
 <body data-pgn-viewer="./pgn-viewer.html">
   <main class="viewer-shell">
-    <header class="viewer-header">
-      <h1>Repertoire viewer</h1>
-      <p>Blader door je repertoiremap en open notities en partijen.</p>
-    </header>
     <nav class="mobile-view-switch" data-mobile-view-switch aria-label="Weergave" hidden>
       <button type="button" data-mobile-view="browse" aria-controls="repertoire-bladeren" aria-pressed="true">Bladeren</button>
       <button type="button" data-mobile-view="view" aria-controls="repertoire-bekijken" aria-pressed="false">Bekijken</button>
     </nav>
     <section id="repertoire-bladeren" data-browse-pane aria-label="Repertoire bladeren">
+      <header class="viewer-header">
+        <h1>Repertoire viewer</h1>
+        <p>Blader door je repertoiremap en open notities en partijen.</p>
+      </header>
       <section class="onedrive-panel" data-onedrive aria-labelledby="onedrive-heading">
         <h2 id="onedrive-heading">Openen uit OneDrive</h2>
         <p>Meld je aan met je persoonlijke Microsoft-account om je repertoiremap te openen. De koppeling vraagt toestemming om je OneDrive-bestanden te lezen.</p>
@@ -56,44 +56,26 @@
     </section>
     <section id="repertoire-bekijken" data-view-pane aria-label="Bestand bekijken" hidden>
       <div data-document-pane="markdown">
-        <p class="viewer-status" data-viewer-status>Kies hieronder handmatig een .md-bestand.</p>
-        <div class="viewer-controls">
-          <div class="viewer-control">
-            <label for="board-orientation">Bordoriëntatie</label>
-            <select id="board-orientation" data-board-orientation>
-              <option value="auto">Auto uit markdown</option>
-              <option value="white">Wit onder</option>
-              <option value="black">Zwart onder</option>
-            </select>
-          </div>
-        </div>
         <section class="viewer-content" data-markdown-root>
           <p>Na het kiezen van een bestand verschijnt de inhoud hier.</p>
         </section>
-      </div>
-      <div data-document-pane="pgn" hidden>
-        <p class="viewer-status" data-pgn-status>Kies een of meer PGN-bestanden.</p>
-        <div class="viewer-controls">
-          <div class="viewer-control" data-pgn-game-control hidden>
-            <label for="pgn-game">Partij of hoofdstuk</label>
-            <select id="pgn-game" data-pgn-game></select>
-          </div>
+        <p class="viewer-status" data-viewer-status>Kies hieronder handmatig een .md-bestand.</p>
+        <details class="viewer-options">
+          <summary>Weergave-instellingen</summary>
           <div class="viewer-control">
-            <label for="pgn-orientation">Bordoriëntatie</label>
-            <select id="pgn-orientation" data-pgn-orientation>
+            <label for="board-orientation">Bordoriëntatie</label>
+            <select id="board-orientation" data-board-orientation>
+              <option value="auto">Automatisch</option>
               <option value="white">Wit onder</option>
               <option value="black">Zwart onder</option>
             </select>
           </div>
-        </div>
+        </details>
+      </div>
+      <div data-document-pane="pgn" hidden>
         <section class="viewer-content viewer-content-pgn">
           <div class="board-card board-card-pgn">
             <div class="board cg-wrap orientation-white" data-pgn-board><cg-container><cg-board></cg-board></cg-container><coords class="ranks"></coords><coords class="files"></coords></div>
-            <p class="board-title" data-pgn-title>Geen partij geladen</p>
-            <div class="board-toolbar">
-              <button type="button" class="board-reset" data-pgn-reset>Reset naar huidige partijstelling</button>
-              <span class="board-status" data-pgn-board-status></span>
-            </div>
             <div class="pgn-controls">
               <button type="button" data-nav="start" aria-label="Naar het begin">|&lt;</button>
               <button type="button" data-nav="prev" aria-label="Vorige zet">&lt;</button>
@@ -103,6 +85,18 @@
               <button type="button" data-nav="fork">Terug naar afslag</button>
               <button type="button" data-nav="mainline">Hoofdvariant</button>
             </div>
+            <div class="pgn-move-info">
+              <p class="board-title" data-pgn-title>Geen partij geladen</p>
+              <p class="pgn-current-move" data-pgn-current-move>Startstelling</p>
+              <span class="board-status" data-pgn-board-status></span>
+              <div class="pgn-comment" data-pgn-comment hidden></div>
+            </div>
+            <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
+            <div class="viewer-control" data-pgn-game-control hidden>
+              <label for="pgn-game">Partij of hoofdstuk</label>
+              <select id="pgn-game" data-pgn-game></select>
+            </div>
+            <div class="pgn-move-list" data-pgn-move-list></div>
             <section class="pgn-engine" aria-labelledby="pgn-engine-title" data-pgn-engine>
               <div class="pgn-engine-heading">
                 <h2 id="pgn-engine-title">Engine-evaluatie</h2>
@@ -111,25 +105,35 @@
               <p data-engine-status role="status">Engine uit.</p>
               <ol></ol>
             </section>
-            <p class="pgn-current-move" data-pgn-current-move>Startstelling</p>
-            <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
-            <div class="pgn-comment" data-pgn-comment hidden></div>
-            <div class="pgn-move-list" data-pgn-move-list></div>
+            <details class="viewer-options">
+              <summary>Weergave en bestand</summary>
+              <p class="viewer-status" data-pgn-status>Kies een of meer PGN-bestanden.</p>
+              <div class="viewer-control">
+                <label for="pgn-orientation">Bordoriëntatie</label>
+                <select id="pgn-orientation" data-pgn-orientation>
+                  <option value="auto">Automatisch</option>
+                  <option value="white">Wit onder</option>
+                  <option value="black">Zwart onder</option>
+                </select>
+              </div>
+              <button type="button" class="board-reset" data-pgn-reset>Reset naar huidige partijstelling</button>
+            </details>
           </div>
         </section>
       </div>
     </section>
   </main>
-  <script src="./viewer/mobile-view.js?v=enkel-scherm"></script>
+  <script src="./viewer/mobile-view.js?v=bord-eerst"></script>
   <script src="./viewer/purify.min.js"></script>
   <script src="./viewer/marked.min.js"></script>
   <script src="./viewer/chess-0.10.3.min.js"></script>
-  <script src="./viewer/chess-markdown-viewer.js?v=enkel-scherm"></script>
+  <script src="./viewer/repertoire-orientation.js"></script>
+  <script src="./viewer/chess-markdown-viewer.js?v=bord-eerst"></script>
   <script src="./viewer/pgn-engine.js"></script>
-  <script src="./viewer/pgn-viewer.js?v=enkel-scherm"></script>
+  <script src="./viewer/pgn-viewer.js?v=bord-eerst"></script>
   <script src="./viewer/msal-browser.min.js"></script>
-  <script src="./viewer/onedrive.js?v=enkel-scherm"></script>
+  <script src="./viewer/onedrive.js?v=bord-eerst"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>
-  <script type="module" src="./viewer/repertoire-zip.mjs?v=enkel-scherm"></script>
+  <script type="module" src="./viewer/repertoire-zip.mjs?v=bord-eerst"></script>
 </body>
 </html>

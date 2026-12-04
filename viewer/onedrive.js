@@ -114,7 +114,8 @@
     const file = await readFile(parts);
     activePath = parts.slice();
     const viewer = /\.pgn$/i.test(file.name) ? window.PgnViewer : window.RepertoireViewer;
-    viewer.open(file.text, 'OneDrive: ' + file.name);
+    const orientation = repertoireOrientationFromPath([root.name, ...parts].join('/'));
+    viewer.open(file.text, 'OneDrive: ' + file.name, { source: 'onedrive', orientation });
     say('Geopend uit OneDrive: ' + file.name + '. Gebruik Opnieuw laden om wijzigingen op te halen.');
   }
   function relativePath(href) {
