@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=een-rij">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=engine-score">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -75,7 +75,10 @@
       <div data-document-pane="pgn" hidden>
         <section class="viewer-content viewer-content-pgn">
           <div class="board-card board-card-pgn">
-            <p class="pgn-file-title" data-pgn-title>Geen partij geladen</p>
+            <div class="pgn-board-heading">
+              <p class="pgn-file-title" data-pgn-title>Geen partij geladen</p>
+              <output class="pgn-engine-score" data-pgn-engine-score aria-live="off" aria-label="Engine-evaluatie">—</output>
+            </div>
             <div class="board cg-wrap orientation-white" data-pgn-board><cg-container><cg-board></cg-board></cg-container><coords class="ranks"></coords><coords class="files"></coords></div>
             <div class="pgn-controls">
               <button type="button" data-nav="start" aria-label="Naar het begin">|&lt;</button>
@@ -94,14 +97,6 @@
               <select id="pgn-game" data-pgn-game></select>
             </div>
             <div class="pgn-move-list" data-pgn-move-list></div>
-            <section class="pgn-engine" aria-labelledby="pgn-engine-title" data-pgn-engine>
-              <div class="pgn-engine-heading">
-                <h2 id="pgn-engine-title">Engine-evaluatie</h2>
-                <button type="button" class="board-reset" aria-pressed="false" disabled>Start engine</button>
-              </div>
-              <p data-engine-status role="status">Engine uit.</p>
-              <ol></ol>
-            </section>
             <details class="viewer-options">
               <summary>Weergave en bestand</summary>
               <p class="viewer-status" data-pgn-status>Kies een of meer PGN-bestanden.</p>
@@ -114,6 +109,7 @@
                 </select>
               </div>
               <button type="button" class="board-reset" data-pgn-reset>Reset naar huidige partijstelling</button>
+              <button type="button" class="board-reset" data-pgn-engine-toggle aria-pressed="true" disabled>Stop engine</button>
             </details>
           </div>
         </section>
@@ -126,7 +122,7 @@
   <script src="./viewer/chess-0.10.3.min.js"></script>
   <script src="./viewer/repertoire-orientation.js"></script>
   <script src="./viewer/chess-markdown-viewer.js?v=bord-eerst"></script>
-  <script src="./viewer/pgn-engine.js"></script>
+  <script src="./viewer/pgn-engine.js?v=engine-score"></script>
   <script src="./viewer/pgn-viewer.js?v=zetmarkering"></script>
   <script src="./viewer/msal-browser.min.js"></script>
   <script src="./viewer/onedrive.js?v=bord-eerst"></script>

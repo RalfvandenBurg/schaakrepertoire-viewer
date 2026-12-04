@@ -1,5 +1,4 @@
 (function () {
-  const maxLines = 3;
   const assetUrl = new URL("stockfish-19-lite-single.browser.js", document.currentScript.src);
   const scoreFormat = new Intl.NumberFormat("nl-NL", {
     minimumFractionDigits: 2,
@@ -36,46 +35,31 @@
 
   function describeScore(kind, value, whiteToMove) {
     const score = whiteToMove ? value : -value;
-    if (kind === "mate") {
-      return "Mat voor " + (score > 0 ? "wit" : "zwart") + " in " + Math.abs(score);
-    }
+    if (kind === "mate") return (score > 0 ? "+" : "−") + "M" + Math.abs(score);
     return scoreFormat.format(score / 100);
   }
 
-  function describeMoves(fen, uciMoves) {
-    const chess = new window.Chess();
-    chess.load(fen);
-    let moveNumber = Number(fen.split(" ")[5]);
-    const notation = [];
-    for (const [index, uci] of uciMoves.slice(0, 8).entries()) {
-      const turn = chess.turn();
-      const move = chess.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        promotion: uci[4]
-      });
-      if (!move) break;
-      const prefix = turn === "w" ? moveNumber + ". " : index === 0 ? moveNumber + "... " : "";
-      notation.push(prefix + move.san);
-      if (turn === "b") moveNumber++;
-    }
-    return notation.join(" ");
-  }
-
   window.createPgnAnalysis = function () {
-    const panel = document.querySelector("[data-pgn-engine]");
-    const toggle = panel.querySelector("button");
-    const status = panel.querySelector("[data-engine-status]");
-    const lines = panel.querySelector("ol");
+    const score = document.querySelector("[data-pgn-engine-score]");
+    const toggle = document.querySelector("[data-pgn-engine-toggle]");
+    const viewPane = document.querySelector("[data-view-pane]");
+    const pgnPane = score.closest('[data-document-pane="pgn"]');
     const supported = !!(window.Worker && window.WebAssembly);
     let fen = null;
-    let enabled = false;
+    let enabled = supported;
     let activation = 0;
+    let starting = false;
     let worker = null;
     let ready = false;
     let active = null;
     let scheduledSearch;
     let startupTimeout;
+
+    function showScore(value, description) {
+      score.textContent = value;
+      score.title = description;
+      score.setAttribute("aria-label", description);
+    }
 
     function setButton() {
       toggle.disabled = !fen || !supported;
@@ -83,7 +67,13 @@
       toggle.setAttribute("aria-pressed", String(enabled));
     }
 
+    function canAnalyze() {
+      return enabled && fen && !document.hidden && !viewPane.hidden && !pgnPane.hidden;
+    }
+
     function stopWorker() {
+      activation++;
+      starting = false;
       clearTimeout(scheduledSearch);
       clearTimeout(startupTimeout);
       worker?.terminate();
@@ -96,40 +86,26 @@
       stopWorker();
       enabled = false;
       setButton();
-      lines.replaceChildren();
-      status.textContent = "Stockfish kon in deze browser niet worden gestart.";
-    }
-
-    function showLines(search) {
-      const rows = [];
-      for (let rank = 1; rank <= search.lineCount; rank++) {
-        const { score, variation } = search.results.get(rank);
-        const row = document.createElement("li");
-        const evaluation = document.createElement("strong");
-        evaluation.textContent = score;
-        const moves = document.createElement("span");
-        moves.textContent = variation;
-        row.append(evaluation, " ", moves);
-        rows.push(row);
-      }
-      lines.replaceChildren(...rows);
+      showScore("—", "Stockfish kon in deze browser niet worden gestart.");
     }
 
     function queueSearch() {
       clearTimeout(scheduledSearch);
-      if (!enabled || !ready || !fen || active) return;
+      if (!canAnalyze() || !ready || active) return;
 
       scheduledSearch = setTimeout(function () {
         const chess = new window.Chess();
         chess.load(fen);
-        if (chess.in_checkmate() || chess.in_draw()) {
-          status.textContent = chess.in_checkmate() ? "Mat. Geen vervolgzetten." : "Remise.";
+        if (chess.in_checkmate()) {
+          showScore("Mat", "Mat voor " + (chess.turn() === "w" ? "zwart." : "wit."));
+          return;
+        }
+        if (chess.in_draw()) {
+          showScore(scoreFormat.format(0), "Remise, evaluatie 0,00 vanuit wit.");
           return;
         }
 
-        const lineCount = Math.min(maxLines, chess.moves().length);
-        active = { fen, lineCount, depth: 0, results: new Map(), stopping: false };
-        status.textContent = "Stockfish 19 rekent…";
+        active = { fen, depth: 0, stopping: false };
         worker.postMessage("position fen " + fen);
         worker.postMessage("go movetime 1200");
       }, 120);
@@ -137,7 +113,6 @@
 
     function readEngineLine(message) {
       if (message === "uciok") {
-        worker.postMessage("setoption name MultiPV value " + maxLines);
         worker.postMessage("isready");
         return;
       }
@@ -151,9 +126,7 @@
         const finished = active;
         active = null;
         if (finished && finished.fen === fen && !finished.stopping) {
-          status.textContent = finished.shownDepth
-            ? "Stockfish 19 Lite · diepte " + finished.shownDepth + " · vanuit wit"
-            : "Geen enginevarianten beschikbaar.";
+          if (!finished.depth) showScore("—", "Geen engine-evaluatie beschikbaar.");
         } else {
           queueSearch();
         }
@@ -162,44 +135,21 @@
       if (!active || active.stopping || active.fen !== fen) return;
 
       const depth = Number(/\bdepth (\d+)\b/.exec(message)?.[1]);
-      const rank = Number(/\bmultipv (\d+)\b/.exec(message)?.[1]);
-      const score = /\bscore (cp|mate) (-?\d+)\b/.exec(message);
-      const pv = /\bpv (.+)$/.exec(message);
-      if (!depth || !rank || rank > active.lineCount || !score || !pv) return;
-
-      if (depth < active.depth) return;
-      if (depth > active.depth) {
-        active.depth = depth;
-        active.results.clear();
-      }
-      active.results.set(rank, {
-        score: describeScore(score[1], Number(score[2]), active.fen.split(" ")[1] === "w"),
-        variation: describeMoves(active.fen, pv[1].trim().split(/\s+/))
-      });
-      if (active.results.size === active.lineCount) {
-        active.shownDepth = depth;
-        showLines(active);
-        status.textContent = "Stockfish 19 Lite · diepte " + depth + " · vanuit wit · rekent…";
-      }
+      const evaluation = /\bscore (cp|mate) (-?\d+)\b/.exec(message);
+      if (!depth || depth < active.depth || !evaluation || /\b(?:upperbound|lowerbound)\b/.test(message)) return;
+      active.depth = depth;
+      const value = describeScore(evaluation[1], Number(evaluation[2]), active.fen.split(" ")[1] === "w");
+      showScore(value, "Stockfish 19 Lite, diepte " + depth + ", evaluatie " + value + " vanuit wit.");
     }
 
-    toggle.addEventListener("click", async function () {
+    async function startWorker() {
       const version = ++activation;
-      if (enabled) {
-        enabled = false;
-        stopWorker();
-        setButton();
-        lines.replaceChildren();
-        status.textContent = "Engine uit.";
-        return;
-      }
-
-      enabled = true;
-      setButton();
-      status.textContent = "Stockfish laden…";
+      starting = true;
+      showScore("—", "Stockfish laden…");
       try {
         await loadEngineAsset();
         if (version !== activation) return;
+        starting = false;
         const engine = window.createStockfish19Worker();
         worker = engine;
         engine.onmessage = function (event) {
@@ -216,22 +166,40 @@
       } catch {
         if (version === activation) showFailure();
       }
-    });
+    }
 
-    if (!supported) status.textContent = "Deze browser ondersteunt de lokale engine niet.";
+    function syncEngine() {
+      if (!canAnalyze()) {
+        if (worker || starting) stopWorker();
+        return;
+      }
+      if (!worker && !starting) startWorker();
+      else queueSearch();
+    }
+
+    toggle.addEventListener("click", function () {
+      enabled = !enabled;
+      setButton();
+      if (!enabled) showScore("—", "Engine uit.");
+      syncEngine();
+    });
+    const visibility = new MutationObserver(syncEngine);
+    visibility.observe(viewPane, { attributes: true, attributeFilter: ["hidden"] });
+    visibility.observe(pgnPane, { attributes: true, attributeFilter: ["hidden"] });
+    document.addEventListener("visibilitychange", syncEngine);
+
+    if (!supported) showScore("—", "Deze browser ondersteunt de lokale engine niet.");
     setButton();
     return function setPosition(position) {
       if (position === fen) return;
       fen = position;
       setButton();
-      if (!enabled) return;
-      lines.replaceChildren();
-      status.textContent = fen ? (ready ? "Stockfish rekent…" : "Stockfish laden…") : "Kies een partij.";
+      if (enabled) showScore("—", fen ? "Stockfish rekent…" : "Kies een partij.");
       if (active && !active.stopping) {
         active.stopping = true;
         worker.postMessage("stop");
       }
-      queueSearch();
+      syncEngine();
     };
   };
 })();

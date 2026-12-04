@@ -232,8 +232,26 @@ body {
   max-width: 760px;
 }
 
-.pgn-file-title {
+.pgn-board-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   width: min(100%, 480px);
+}
+
+.pgn-engine-score {
+  flex-shrink: 0;
+  min-width: 4ch;
+  color: #233d2a;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pgn-file-title {
+  min-width: 0;
   margin: 0;
   color: #555;
   font-size: 0.875rem;
@@ -410,49 +428,6 @@ body {
 .pgn-variation-button.is-selected,
 .pgn-variation-button:hover {
   background: #f5ebd7;
-}
-
-.pgn-engine {
-  padding: 10px 12px;
-  border: 1px solid #d8c7a8;
-  border-radius: 8px;
-  background: #faf6ee;
-}
-
-.pgn-engine-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-}
-
-.pgn-engine h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.pgn-engine p {
-  margin: 6px 0 0;
-  font-size: 0.875rem;
-}
-
-.pgn-engine ol {
-  margin: 8px 0 0;
-  padding-inline-start: 1.65rem;
-}
-
-.pgn-engine ol:empty {
-  display: none;
-}
-
-.pgn-engine li {
-  margin-block: 4px;
-  line-height: 1.4;
-}
-
-.pgn-engine li strong {
-  margin-inline-end: 0.6em;
-  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 700px) {
