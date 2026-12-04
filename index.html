@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=zetmarkering">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=compacte-partij">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -75,6 +75,7 @@
       <div data-document-pane="pgn" hidden>
         <section class="viewer-content viewer-content-pgn">
           <div class="board-card board-card-pgn">
+            <p class="pgn-file-title" data-pgn-title>Geen partij geladen</p>
             <div class="board cg-wrap orientation-white" data-pgn-board><cg-container><cg-board></cg-board></cg-container><coords class="ranks"></coords><coords class="files"></coords></div>
             <div class="pgn-controls">
               <button type="button" data-nav="start" aria-label="Naar het begin">|&lt;</button>
@@ -82,14 +83,11 @@
               <span class="pgn-progress" data-pgn-progress>0 / 0</span>
               <button type="button" data-nav="next" aria-label="Volgende zet">&gt;</button>
               <button type="button" data-nav="end" aria-label="Naar het einde van deze lijn">&gt;|</button>
-              <button type="button" data-nav="fork">Terug naar afslag</button>
-              <button type="button" data-nav="mainline">Hoofdvariant</button>
+              <button type="button" class="pgn-branch-nav" data-nav="fork">Terug naar afslag</button>
+              <button type="button" class="pgn-branch-nav" data-nav="mainline">Hoofdvariant</button>
             </div>
-            <div class="pgn-move-info">
-              <p class="board-title" data-pgn-title>Geen partij geladen</p>
-              <span class="visually-hidden" data-pgn-board-status role="status"></span>
-              <div class="pgn-comment" data-pgn-comment hidden></div>
-            </div>
+            <span class="visually-hidden" data-pgn-board-status role="status"></span>
+            <div class="pgn-comment" data-pgn-comment hidden></div>
             <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
             <div class="viewer-control" data-pgn-game-control hidden>
               <label for="pgn-game">Partij of hoofdstuk</label>
