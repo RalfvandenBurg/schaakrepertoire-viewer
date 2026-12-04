@@ -1071,7 +1071,6 @@
 
   function setupFilePicker(root) {
     const picker = document.querySelector("[data-markdown-picker]");
-    const status = document.querySelector("[data-viewer-status]");
 
     if (!picker) {
       return;
@@ -1090,17 +1089,11 @@
       reader.onload = function () {
         const markdown = String(reader.result || "");
 
-        root.dataset.oneDrive = "false";
-        root.dataset.archiveZip = "false";
-        root.dataset.linkedSource = "";
-        root.dataset.currentMarkdown = markdown;
-        renderMarkdown(root, markdown);
-        if (status) {
-          status.textContent = `Geladen uit lokaal bestand: ${file.name}`;
-        }
+        window.RepertoireViewer.open(markdown, `Geladen uit lokaal bestand: ${file.name}`, "local");
       };
       reader.onerror = function () {
         root.innerHTML = "<p><strong>Viewer-fout:</strong> kon lokaal markdownbestand niet lezen.</p>";
+        document.dispatchEvent(new Event("viewer:show-document"));
       };
       reader.readAsText(file, "utf-8");
     });
@@ -1130,6 +1123,7 @@
         if (status) {
           status.textContent = linkedChapter.title;
         }
+        document.dispatchEvent(new Event("viewer:show-document"));
         return;
       }
     }
@@ -1158,6 +1152,7 @@
       if (status) {
         status.textContent = `Automatisch geladen: ${markdownPath}`;
       }
+      document.dispatchEvent(new Event("viewer:show-document"));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Onbekende viewer-fout";
       root.textContent = "Viewer-fout: " + message;
@@ -1175,7 +1170,8 @@
     root.dataset.currentMarkdown = markdown;
     renderMarkdown(root, markdown);
     document.querySelector('[data-viewer-status]').textContent = label;
-    root.scrollIntoView({block:'start'});
+    const shouldScroll = document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
+    if (shouldScroll && source !== "local") root.scrollIntoView({ block: "start" });
   }};
   main();
 })();

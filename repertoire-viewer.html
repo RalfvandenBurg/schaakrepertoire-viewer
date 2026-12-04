@@ -4,19 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=mobiel">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
 </head>
 <body data-pgn-viewer="./pgn-viewer.html">
   <main class="viewer-shell">
-    <nav class="mobile-nav" aria-label="Viewers"><a href="./index.html">Repertoire</a><a href="./pgn-viewer.html">PGN-partijen</a></nav>
+    <nav class="mobile-nav" data-mobile-section="browse" aria-label="Viewers"><a href="./index.html">Repertoire</a><a href="./pgn-viewer.html">PGN-partijen</a></nav>
     <header class="viewer-header">
       <h1>Repertoire viewer</h1>
       <p>Blader door je repertoiremap en open notities en partijen.</p>
     </header>
-    <section class="onedrive-panel" id="repertoire-zip" data-repertoire-zip aria-labelledby="zip-heading">
+    <nav class="mobile-view-switch" data-mobile-view-switch aria-label="Weergave">
+      <button type="button" data-mobile-view="browse" aria-pressed="true">Bladeren</button>
+      <button type="button" data-mobile-view="view" aria-pressed="false">Bekijken</button>
+    </nav>
+    <section class="onedrive-panel" data-mobile-section="browse" id="repertoire-zip" data-repertoire-zip aria-labelledby="zip-heading">
       <h2 id="zip-heading">Repertoiremap openen</h2>
       <p>Download in <a href="https://onedrive.live.com/" target="_blank" rel="noopener noreferrer">OneDrive</a> de map <strong>Schaken/01-Repertoire</strong> als ZIP en kies die hieronder. Download en importeer de map opnieuw om wijzigingen op te halen.</p>
       <label for="zip-file">ZIP uit OneDrive</label>
@@ -28,7 +32,7 @@
         <div data-zip-files class="od-files"></div>
       </div>
     </section>
-<section class="onedrive-panel" data-onedrive aria-labelledby="onedrive-heading">
+<section class="onedrive-panel" data-mobile-section="browse" data-onedrive aria-labelledby="onedrive-heading">
   <h2 id="onedrive-heading">Openen uit OneDrive</h2>
   <p>Meld je aan met je persoonlijke Microsoft-account om je repertoiremap te openen. De koppeling vraagt toestemming om je OneDrive-bestanden te lezen.</p>
   <p data-od-account></p>
@@ -38,13 +42,13 @@
   <p data-od-status role="status">OneDrive voorbereiden…</p>
   <div data-od-browser hidden><p data-od-path class="od-path"></p><div class="od-actions"><button type="button" data-od-up>Bovenliggende map</button><button type="button" data-od-refresh>Opnieuw laden</button></div><div data-od-files class="od-files"></div><button type="button" data-od-more hidden>Meer laden</button></div>
 </section>
-    <p class="viewer-status" data-viewer-status>Kies hieronder handmatig een .md-bestand.</p>
+    <p class="viewer-status" data-mobile-section="view" data-viewer-status>Kies hieronder handmatig een .md-bestand.</p>
     <div class="viewer-controls">
-      <div class="viewer-picker" data-markdown-picker>
+      <div class="viewer-picker" data-mobile-section="browse" data-markdown-picker>
         <label for="markdown-file">Kies een lokaal markdownbestand:</label>
         <input id="markdown-file" type="file" accept=".md,.markdown,text/markdown">
       </div>
-      <div class="viewer-control">
+      <div class="viewer-control" data-mobile-section="view">
         <label for="board-orientation">Bordoriëntatie</label>
         <select id="board-orientation" data-board-orientation>
           <option value="auto">Auto uit markdown</option>
@@ -53,18 +57,19 @@
         </select>
       </div>
     </div>
-    <section class="viewer-content" data-markdown-root>
+    <section data-mobile-section="view" class="viewer-content" data-markdown-root>
       <p>Na het kiezen van een bestand verschijnt de inhoud hier.</p>
     </section>
-<details class="mobile-help"><summary>Gebruik op Android</summary><p>Kies de ZIP uit OneDrive onder Repertoiremap openen. Open een map en kies een .md- of .pgn-bestand. Voor de actuele versie kies je Aanmelden bij Microsoft onder Openen uit OneDrive.</p><p>Startscherm: open deze pagina in Chrome, tik op ⋮ en kies Toevoegen aan startscherm. Je kunt ook bestanden kiezen via de bestandskiezer hieronder.</p></details>
+<details class="mobile-help" data-mobile-section="browse"><summary>Gebruik op Android</summary><p>Kies de ZIP uit OneDrive onder Repertoiremap openen. Open een map en kies een .md- of .pgn-bestand. Voor de actuele versie kies je Aanmelden bij Microsoft onder Openen uit OneDrive.</p><p>Startscherm: open deze pagina in Chrome, tik op ⋮ en kies Toevoegen aan startscherm. Je kunt ook bestanden kiezen via de bestandskiezer hieronder.</p></details>
   </main>
+  <script src="./viewer/mobile-view.js"></script>
   <script src="./viewer/purify.min.js"></script>
   <script src="./viewer/marked.min.js"></script>
   <script src="./viewer/chess-0.10.3.min.js"></script>
-  <script src="./viewer/chess-markdown-viewer.js"></script>
+  <script src="./viewer/chess-markdown-viewer.js?v=mobiel"></script>
   <script src="./viewer/msal-browser.min.js"></script>
   <script src="./viewer/onedrive.js?v=graph-download"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>
-  <script type="module" src="./viewer/repertoire-zip.mjs"></script>
+  <script type="module" src="./viewer/repertoire-zip.mjs?v=mobiel"></script>
 </body>
 </html>

@@ -746,7 +746,7 @@
       if (status) {
         status.textContent = "PGN kon niet worden ingelezen.";
       }
-      return;
+      return document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
     }
 
     state.games = parsedGames;
@@ -759,6 +759,7 @@
         ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
         : sourceLabel;
     }
+    return document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
   }
 
   async function tryLoadFromQuery() {

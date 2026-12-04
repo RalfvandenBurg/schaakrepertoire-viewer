@@ -412,3 +412,45 @@ button,select {min-height:44px;}
 .od-setup summary {cursor:pointer;min-height:44px;}
 .od-path {font-weight:600;}
 [hidden] {display:none!important;}
+
+.mobile-view-switch {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  [data-mobile-active] .mobile-view-switch {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 0;
+    margin-bottom: 12px;
+    background: #f7f7f7;
+  }
+
+  .mobile-view-switch button {
+    border: 1px solid #789880;
+    border-radius: 8px;
+    background: white;
+    color: #233d2a;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobile-view-switch button[aria-pressed="true"] {
+    background: #385b42;
+    color: white;
+  }
+
+  [data-mobile-active="browse"] [data-mobile-section="view"],
+  [data-mobile-active="view"] [data-mobile-section="browse"] {
+    display: none;
+  }
+
+  [data-mobile-active] [data-onedrive] {
+    margin-top: 0;
+  }
+}

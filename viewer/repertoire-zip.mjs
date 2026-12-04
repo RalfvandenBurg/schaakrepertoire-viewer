@@ -133,8 +133,8 @@ if (panel) {
     }
     activePath = path;
     renderFolder(path.slice(0, path.lastIndexOf("/") + 1));
-    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), "zip");
-    if (pgn) document.querySelector("[data-pgn-board]")?.scrollIntoView({ block: "start" });
+    const shouldScroll = viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), "zip");
+    if (pgn && shouldScroll) document.querySelector("[data-pgn-board]")?.scrollIntoView({ block: "start" });
   }
 
   async function run(action) {
