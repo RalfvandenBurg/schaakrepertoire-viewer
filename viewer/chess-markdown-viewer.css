@@ -271,6 +271,60 @@ body {
   }
 }
 
+.pgn-nav-short {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .pgn-controls {
+    display: grid;
+    grid-template-columns: minmax(24px, 0.7fr) minmax(44px, 1.5fr) minmax(max-content, 1fr)
+      minmax(44px, 1.5fr) minmax(24px, 0.7fr) repeat(2, minmax(max-content, 1fr));
+    gap: 3px;
+  }
+
+  .pgn-controls button,
+  .pgn-controls .pgn-branch-nav {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px 2px;
+    white-space: nowrap;
+  }
+
+  .pgn-controls [data-nav="prev"],
+  .pgn-controls [data-nav="next"] {
+    border-color: #789880;
+    background: #eaf3ec;
+    color: #233d2a;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .pgn-controls [data-nav="start"],
+  .pgn-controls [data-nav="end"] {
+    font-size: 0.875rem;
+  }
+
+  .pgn-controls .pgn-branch-nav,
+  .pgn-controls .pgn-progress {
+    font-size: 0.75rem;
+  }
+
+  .pgn-controls .pgn-progress {
+    text-align: center;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pgn-nav-full {
+    display: none;
+  }
+
+  .pgn-nav-short {
+    display: inline;
+  }
+}
+
 .pgn-controls button:disabled {
   color: #777;
   background: #f5f5f5;

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=compacte-partij">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=een-rij">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -83,8 +83,8 @@
               <span class="pgn-progress" data-pgn-progress>0 / 0</span>
               <button type="button" data-nav="next" aria-label="Volgende zet">&gt;</button>
               <button type="button" data-nav="end" aria-label="Naar het einde van deze lijn">&gt;|</button>
-              <button type="button" class="pgn-branch-nav" data-nav="fork">Terug naar afslag</button>
-              <button type="button" class="pgn-branch-nav" data-nav="mainline">Hoofdvariant</button>
+              <button type="button" class="pgn-branch-nav" data-nav="fork" aria-label="Terug naar afslag"><span class="pgn-nav-full">Terug naar afslag</span><span class="pgn-nav-short">Afslag</span></button>
+              <button type="button" class="pgn-branch-nav" data-nav="mainline" aria-label="Hoofdvariant"><span class="pgn-nav-full">Hoofdvariant</span><span class="pgn-nav-short">Hoofd</span></button>
             </div>
             <span class="visually-hidden" data-pgn-board-status role="status"></span>
             <div class="pgn-comment" data-pgn-comment hidden></div>
