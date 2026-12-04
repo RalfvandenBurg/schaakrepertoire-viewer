@@ -1,25 +1,22 @@
 (function () {
   const switcher = document.querySelector("[data-mobile-view-switch]");
-  const shell = switcher.closest(".viewer-shell");
+  const browserPane = document.querySelector("[data-browse-pane]");
+  const viewerPane = document.querySelector("[data-view-pane]");
+  const documents = Array.from(viewerPane.querySelectorAll("[data-document-pane]"));
   const buttons = Array.from(switcher.querySelectorAll("[data-mobile-view]"));
-  const oneDrive = shell.querySelector("[data-onedrive]");
-  const zip = shell.querySelector("[data-repertoire-zip]");
   const scrollPositions = { browse: 0, view: 0 };
   let active = "browse";
-
-  function updateLayout() {
-    shell.dataset.mobileActive = active;
-    for (const button of buttons) {
-      button.setAttribute("aria-pressed", String(button.dataset.mobileView === active));
-    }
-  }
 
   function show(next, openedDocument = false) {
     if (active === next && !openedDocument) return;
     if (active !== next) scrollPositions[active] = window.scrollY;
     if (openedDocument) scrollPositions.view = 0;
     active = next;
-    updateLayout();
+    browserPane.hidden = next !== "browse";
+    viewerPane.hidden = next !== "view";
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.dataset.mobileView === active));
+    }
     window.scrollTo(0, scrollPositions[next]);
   }
 
@@ -27,10 +24,12 @@
     button.addEventListener("click", () => show(button.dataset.mobileView));
   }
   document.addEventListener("viewer:show-document", event => {
+    for (const pane of documents) {
+      pane.hidden = pane.dataset.documentPane !== event.detail;
+    }
     show("view", true);
     event.preventDefault();
     buttons.find(button => button.dataset.mobileView === "view").focus({ preventScroll: true });
   });
-  zip.before(oneDrive);
-  updateLayout();
+  switcher.hidden = false;
 })();

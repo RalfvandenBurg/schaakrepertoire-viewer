@@ -414,10 +414,6 @@ button,select {min-height:44px;}
 [hidden] {display:none!important;}
 
 .mobile-view-switch {
-  display: none;
-}
-
-[data-mobile-active] .mobile-view-switch {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -444,17 +440,12 @@ button,select {min-height:44px;}
   color: white;
 }
 
-[data-mobile-active="browse"] [data-mobile-section="view"],
-[data-mobile-active="view"] [data-mobile-section="browse"] {
-  display: none;
-}
-
-[data-mobile-active] [data-onedrive] {
+[data-browse-pane] [data-onedrive] {
   margin-top: 0;
 }
 
 @media (max-width: 480px) {
-  [data-mobile-active] .mobile-view-switch {
+  .mobile-view-switch {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -1093,7 +1093,7 @@
       };
       reader.onerror = function () {
         root.innerHTML = "<p><strong>Viewer-fout:</strong> kon lokaal markdownbestand niet lezen.</p>";
-        document.dispatchEvent(new Event("viewer:show-document"));
+        document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown" }));
       };
       reader.readAsText(file, "utf-8");
     });
@@ -1102,7 +1102,7 @@
   async function main() {
     const root = document.querySelector("[data-markdown-root]");
     const params = new URLSearchParams(window.location.search);
-    const linkedChapter = chapterSources.get(params.get("document"));
+    const linkedChapter = params.has("pgn") || params.has("source") ? null : chapterSources.get(params.get("document"));
     const markdownPath = linkedChapter?.path || document.body.dataset.markdown;
     const isFileProtocol = window.location.protocol === "file:";
     const status = document.querySelector("[data-viewer-status]");
@@ -1123,7 +1123,7 @@
         if (status) {
           status.textContent = linkedChapter.title;
         }
-        document.dispatchEvent(new Event("viewer:show-document"));
+        document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown" }));
         return;
       }
     }
@@ -1152,7 +1152,7 @@
       if (status) {
         status.textContent = `Automatisch geladen: ${markdownPath}`;
       }
-      document.dispatchEvent(new Event("viewer:show-document"));
+      document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown" }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Onbekende viewer-fout";
       root.textContent = "Viewer-fout: " + message;
@@ -1170,7 +1170,7 @@
     root.dataset.currentMarkdown = markdown;
     renderMarkdown(root, markdown);
     document.querySelector('[data-viewer-status]').textContent = label;
-    const shouldScroll = document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
+    const shouldScroll = document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown", cancelable: true }));
     if (shouldScroll && source !== "local") root.scrollIntoView({ block: "start" });
   }};
   main();

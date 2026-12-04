@@ -110,17 +110,11 @@
     return {name:item.name, text:await new Blob(chunks).text()};
   }
   async function openFile(parts) {
-    const isPgn = /\.pgn$/i.test(parts.at(-1));
-    if (isPgn && !window.PgnViewer || !isPgn && !window.RepertoireViewer) {
-      sessionStorage.setItem(STORE + 'pending', JSON.stringify(parts));
-      location.assign(isPgn ? './pgn-viewer.html' : './index.html');
-      return;
-    }
     say('Bestand uit OneDrive lezen…');
     const file = await readFile(parts);
     activePath = parts.slice();
-    if (isPgn) window.PgnViewer.open(file.text, 'OneDrive: ' + file.name);
-    else window.RepertoireViewer.open(file.text, 'OneDrive: ' + file.name);
+    const viewer = /\.pgn$/i.test(file.name) ? window.PgnViewer : window.RepertoireViewer;
+    viewer.open(file.text, 'OneDrive: ' + file.name);
     say('Geopend uit OneDrive: ' + file.name + '. Gebruik Opnieuw laden om wijzigingen op te halen.');
   }
   function relativePath(href) {

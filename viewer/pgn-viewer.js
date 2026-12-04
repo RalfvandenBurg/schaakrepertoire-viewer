@@ -746,7 +746,7 @@
       if (status) {
         status.textContent = "PGN kon niet worden ingelezen.";
       }
-      return document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
+      return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
     }
 
     state.games = parsedGames;
@@ -759,7 +759,7 @@
         ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
         : sourceLabel;
     }
-    return document.dispatchEvent(new Event("viewer:show-document", { cancelable: true }));
+    return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
   }
 
   async function tryLoadFromQuery() {
@@ -894,7 +894,7 @@
     }
 
     document.addEventListener("keydown", function (event) {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      if (board?.closest("[hidden]") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
           event.target.closest("input, select, textarea, [contenteditable]")) {
         return;
       }

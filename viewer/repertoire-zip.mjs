@@ -124,17 +124,10 @@ if (panel) {
   function openDocument(path) {
     const file = archive.files.get(path);
     if (!file) throw new Error("Dit bestand staat niet in de geïmporteerde map.");
-    const pgn = isPgn(path);
-    const viewer = pgn ? window.PgnViewer : window.RepertoireViewer;
-    if (!viewer) {
-      sessionStorage.setItem("repertoire-zip-pending", path);
-      location.assign(pgn ? "./pgn-viewer.html" : "./index.html");
-      return;
-    }
+    const viewer = isPgn(path) ? window.PgnViewer : window.RepertoireViewer;
     activePath = path;
     renderFolder(path.slice(0, path.lastIndexOf("/") + 1));
-    const shouldScroll = viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), "zip");
-    if (pgn && shouldScroll) document.querySelector("[data-pgn-board]")?.scrollIntoView({ block: "start" });
+    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), "zip");
   }
 
   async function run(action) {
