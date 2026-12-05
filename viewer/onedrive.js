@@ -168,16 +168,16 @@
   $('up').addEventListener('click', () => run(() => listFolder(current.slice(0,-1))));
   $('refresh').addEventListener('click', () => run(async () => { await listFolder(current); if(activePath) await openFile(activePath); }));
   $('more').addEventListener('click', () => run(() => listFolder(current,true)));
-  const markdown = document.querySelector('[data-markdown-root]');
-  markdown?.addEventListener('click', event => {
-    if (markdown.dataset.oneDrive !== 'true') return;
+  const documents = document.querySelectorAll('[data-markdown-root], [data-pgn-comment]');
+  documents.forEach(surface => surface.addEventListener('click', event => {
+    if (surface.dataset.oneDrive !== 'true') return;
     const link = event.target.closest('a[href]');
-    if (!link || !markdown.contains(link)) return;
+    if (!link || !surface.contains(link)) return;
     const href = link.getAttribute('href');
     try {
       const parts = relativePath(href);
       if (parts) {event.preventDefault(); event.stopImmediatePropagation(); run(() => openFile(parts));}
     } catch (error) {event.preventDefault(); say(errorText(error));}
-  },true);
+  },true));
   run(initialize);
 })();

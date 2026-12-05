@@ -88,7 +88,7 @@ if (panel) {
   const browser = get("browser");
   const status = get("status");
   const up = get("up");
-  const markdown = document.querySelector("[data-markdown-root]");
+  const documents = document.querySelectorAll("[data-markdown-root], [data-pgn-comment]");
   const key = "selected";
   const decoder = new TextDecoder();
   let archive;
@@ -171,8 +171,8 @@ if (panel) {
     sessionStorage.removeItem("repertoire-zip-pending");
     location.reload();
   }));
-  markdown?.addEventListener("click", event => {
-    if (markdown.dataset.archiveZip !== "true") return;
+  documents.forEach(surface => surface.addEventListener("click", event => {
+    if (surface.dataset.archiveZip !== "true") return;
     const link = event.target.closest("a[href]");
     if (!link) return;
     run(() => {
@@ -183,7 +183,7 @@ if (panel) {
       const path = relativeDocument(activePath, href);
       if (path) openDocument(path);
     });
-  }, true);
+  }, true));
 
   const initialization = run(async () => {
     archive = await archiveStorage("readonly", store => store.get(key));

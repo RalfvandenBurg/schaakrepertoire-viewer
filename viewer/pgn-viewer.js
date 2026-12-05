@@ -644,7 +644,7 @@
     container.replaceChildren();
     container.hidden = !comment;
     let offset = 0;
-    const references = /(?:\.\.\/(?:Benoni|Hollands)\/)?03-hoofdstuk-(?<document>10|11)-vertaald\.md\b|(?<chapter>(?<![\p{L}\d.])\d+\.\d+(?![\p{L}\d]|\.\d))/gu;
+    const references = /\[(?<label>[^\]\r\n]+)\]\((?<path>(?![a-z][a-z0-9+.-]*:|\/)[^)\r\n]+?\.(?:pgn|md|markdown))\)|(?:\.\.\/(?:Benoni|Hollands)\/)?03-hoofdstuk-(?<document>10|11)-vertaald\.md\b|(?<chapter>(?<![\p{L}\d.])\d+\.\d+(?![\p{L}\d]|\.\d))/giu;
     for (const match of comment.matchAll(references)) {
       const chapter = match.groups.chapter;
       if (chapter && !state.chapterTargets.has(chapter)) {
@@ -653,8 +653,12 @@
 
       container.append(comment.slice(offset, match.index));
       const link = document.createElement("a");
-      link.textContent = match[0];
-      if (chapter) {
+      link.textContent = match.groups.label || match[0];
+      if (match.groups.path) {
+        link.setAttribute("href", match.groups.path);
+        link.dataset.documentLink = "true";
+        link.title = "Open " + match.groups.label;
+      } else if (chapter) {
         link.href = `#hoofdstuk-${chapter}`;
         link.dataset.chapterLink = chapter;
         link.title = `Naar hoofdstuk ${chapter}`;
@@ -715,7 +719,7 @@
     updateMoveList();
   }
 
-  function loadPgnText(pgnText, sourceLabel, { orientation = null } = {}) {
+  function loadPgnText(pgnText, sourceLabel, { orientation = null, source = "local" } = {}) {
     const parsedGames = splitPgnText(pgnText).map(function (chunk) {
       const parsed = parsePgn(chunk);
 
@@ -740,6 +744,11 @@
       return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
     }
 
+    const commentBox = document.querySelector("[data-pgn-comment]");
+    if (commentBox) {
+      commentBox.dataset.oneDrive = String(source === "onedrive");
+      commentBox.dataset.archiveZip = String(source === "zip");
+    }
     state.sourceOrientation = orientation === "black" ? "black" : "white";
     const control = document.querySelector("[data-pgn-orientation]");
     if (orientation) control.value = "auto";
@@ -822,6 +831,9 @@
         if (link) {
           event.preventDefault();
           openChapter(link.dataset.chapterLink);
+        } else if (event.target.closest("[data-document-link]")) {
+          event.preventDefault();
+          document.querySelector("[data-pgn-status]").textContent = "Open deze PGN via OneDrive of de repertoire-ZIP om hoofdstuklinks te gebruiken.";
         }
       });
     }
