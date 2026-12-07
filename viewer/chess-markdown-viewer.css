@@ -209,6 +209,23 @@ body {
   cursor: pointer;
 }
 
+.pgn-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pgn-share-status {
+  font-size: 0.9rem;
+}
+
+.pgn-share textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
 .board-status {
   font-size: 0.92rem;
   color: #555;

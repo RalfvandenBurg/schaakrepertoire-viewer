@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=engine-score">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=stellingslink">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -90,6 +90,12 @@
               <button type="button" class="pgn-branch-nav" data-nav="mainline" aria-label="Hoofdvariant"><span class="pgn-nav-full">Hoofdvariant</span><span class="pgn-nav-short">Hoofd</span></button>
             </div>
             <span class="visually-hidden" data-pgn-board-status role="status"></span>
+            <div class="pgn-share" data-pgn-share hidden>
+              <button type="button" class="board-reset" data-copy-position>Kopieer vraag over deze zet</button>
+              <button type="button" class="board-reset" data-open-position-source hidden>Open in repertoire</button>
+              <span class="pgn-share-status" data-position-status role="status"></span>
+              <textarea data-position-copy-text aria-label="Tekst voor je vraag" rows="5" readonly hidden></textarea>
+            </div>
             <div class="pgn-comment" data-pgn-comment hidden></div>
             <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
             <div class="viewer-control" data-pgn-game-control hidden>
@@ -116,17 +122,18 @@
       </div>
     </section>
   </main>
-  <script src="./viewer/mobile-view.js?v=navigatie"></script>
+  <script src="./viewer/mobile-view.js?v=stellingslink"></script>
   <script src="./viewer/purify.min.js"></script>
   <script src="./viewer/marked.min.js"></script>
   <script src="./viewer/chess-0.10.3.min.js"></script>
   <script src="./viewer/repertoire-orientation.js"></script>
-  <script src="./viewer/chess-markdown-viewer.js?v=navigatie"></script>
+  <script src="./viewer/chess-markdown-viewer.js?v=stellingslink"></script>
   <script src="./viewer/pgn-engine.js?v=engine-score"></script>
-  <script src="./viewer/pgn-viewer.js?v=navigatie"></script>
+  <script src="./viewer/position-link.js?v=stellingslink"></script>
+  <script src="./viewer/pgn-viewer.js?v=stellingslink"></script>
   <script src="./viewer/msal-browser.min.js"></script>
-  <script src="./viewer/onedrive.js?v=navigatie"></script>
+  <script src="./viewer/onedrive.js?v=stellingslink"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>
-  <script type="module" src="./viewer/repertoire-zip.mjs?v=navigatie"></script>
+  <script type="module" src="./viewer/repertoire-zip.mjs?v=stellingslink"></script>
 </body>
 </html>

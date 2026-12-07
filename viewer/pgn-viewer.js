@@ -15,6 +15,8 @@
   };
 
   const updateEnginePosition = window.createPgnAnalysis();
+  const positionLink = window.RepertoirePosition;
+  const positionSources = {};
 
   let state = {
     orientation: "white",
@@ -193,6 +195,7 @@
     state.index = Math.min(Math.max(0, index), Math.max(0, state.history.length - 1));
     ensureAnalysisState();
     renderState();
+    updatePositionUrl();
   }
 
   function chooseContinuation(choice) {
@@ -478,7 +481,7 @@
     container.appendChild(fragment);
   }
 
-  function setActiveGame(gameIndex) {
+  function setActiveGame(gameIndex, line) {
     const selectedGame = state.games[gameIndex];
 
     if (!selectedGame) {
@@ -493,11 +496,11 @@
 
     state.gameIndex = gameIndex;
     state.pgnText = selectedGame.pgnText;
-    state.history = extendLine([], selectedGame.root);
-    state.index = 0;
+    state.history = line
+      ? extendLine(line.slice(0, -1), line.at(-1))
+      : extendLine([], selectedGame.root);
     state.title = selectedGame.title;
-    ensureAnalysisState();
-    renderState();
+    goToMove(line ? line.length - 1 : 0);
   }
 
   function updateGameSelector() {
@@ -722,7 +725,81 @@
     updateMoveList();
   }
 
-  function loadPgnText(pgnText, sourceLabel, { orientation = null, source = "local", path = "" } = {}) {
+  function currentPosition() {
+    const game = state.games[state.gameIndex];
+    return {
+      source: state.preview?.source ?? state.positionSource,
+      path: state.preview?.path ?? state.positionPath,
+      game: state.preview?.game ?? state.gameIndex,
+      title: game.title,
+      start: game.root.fen,
+      moves: state.history.slice(1, state.index + 1).map(node => node.san),
+      orientation: state.orientation,
+    };
+  }
+
+  function updateShareControls() {
+    document.querySelector("[data-pgn-share]").hidden = !state.viewEntry;
+    document.querySelector("[data-open-position-source]").hidden = !state.preview || state.preview.source === "local";
+    document.querySelector("[data-position-status]").textContent = "";
+    document.querySelector("[data-position-copy-text]").hidden = true;
+  }
+
+  function updatePositionUrl() {
+    if (!state.viewEntry) return;
+    const url = positionLink.url(window.location.href, currentPosition());
+    if (url === state.viewEntry.url) return;
+    state.viewEntry.url = url;
+    updateShareControls();
+    document.dispatchEvent(new CustomEvent("viewer:update-url", { detail: state.viewEntry }));
+  }
+
+  async function copyPosition() {
+    const entry = state.viewEntry;
+    const positionUrl = entry.url;
+    const labels = state.history.slice(1, state.index + 1).map(node => node.label);
+    const text = positionLink.question(currentPosition(), labels, state.history[state.index].fen, positionUrl);
+    const status = document.querySelector("[data-position-status]");
+    try {
+      await navigator.clipboard.writeText(text);
+      if (state.viewEntry === entry && entry.url === positionUrl) status.textContent = "Gekopieerd. Plak de tekst en voeg je vraag toe.";
+    } catch {
+      if (state.viewEntry !== entry || entry.url !== positionUrl) return;
+      const field = document.querySelector("[data-position-copy-text]");
+      field.value = text;
+      field.hidden = false;
+      field.focus();
+      field.select();
+      status.textContent = "Kopieer de geselecteerde tekst.";
+    }
+  }
+
+  async function openPositionSource(button) {
+    const position = currentPosition();
+    const entry = state.viewEntry;
+    const positionUrl = entry.url;
+    const status = document.querySelector("[data-position-status]");
+    const stillCurrent = () => state.viewEntry === entry && entry.url === positionUrl &&
+      !button.closest("[hidden]");
+    button.disabled = true;
+    status.textContent = "Originele partij openen…";
+    try {
+      const readSource = positionSources[position.source];
+      if (!readSource) throw new Error("De repertoirebron is nog niet beschikbaar.");
+      const text = await readSource(position.path);
+      if (stillCurrent()) {
+        loadPgnText(text, `Geopend uit repertoire: ${position.path}`, {
+          source: position.source, path: position.path, orientation: position.orientation, position,
+        });
+      }
+    } catch (error) {
+      if (stillCurrent()) status.textContent = error.message || "De originele partij kon niet worden geopend.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function loadPgnText(pgnText, sourceLabel, options = {}) {
     const parsedGames = splitPgnText(pgnText).map(function (chunk) {
       const parsed = parsePgn(chunk);
 
@@ -737,6 +814,10 @@
         headers: parsed.headers
       };
     }).filter(Boolean);
+    const match = options.position && positionLink.findGame(parsedGames, options.position);
+    if (options.position && !match) {
+      throw new Error("Deze variant is niet teruggevonden in het huidige PGN-bestand.");
+    }
     const status = document.querySelector("[data-pgn-status]");
 
     if (!parsedGames.length) {
@@ -747,6 +828,14 @@
       return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
     }
 
+    const label = parsedGames.length > 1
+      ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
+      : sourceLabel;
+    return openGames(parsedGames, label, { ...options, match });
+  }
+
+  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview } = {}) {
+    const status = document.querySelector("[data-pgn-status]");
     const commentBox = document.querySelector("[data-pgn-comment]");
     function setDocumentSource() {
       if (!commentBox) return;
@@ -755,39 +844,52 @@
       commentBox.dataset.documentPath = path;
     }
     setDocumentSource();
-    state = { ...state };
+    state = { ...state, viewEntry: null, preview, positionSource: source, positionPath: path };
     state.sourceOrientation = orientation === "black" ? "black" : "white";
     const control = document.querySelector("[data-pgn-orientation]");
     if (orientation) control.value = "auto";
     state.orientationMode = control.value;
     state.orientation = control.value === "auto" ? state.sourceOrientation : control.value;
-    state.games = parsedGames;
-    state.chapterTargets = indexChapters(parsedGames);
-    setActiveGame(0);
+    state.games = games;
+    state.chapterTargets = indexChapters(games);
+    setActiveGame(match?.index ?? 0, match?.line);
     updateGameSelector();
 
-    const label = parsedGames.length > 1
-      ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
-      : sourceLabel;
     if (status) status.textContent = label;
     const documentState = state;
-    return document.dispatchEvent(new CustomEvent("viewer:show-document", {
-      detail: {
-        type: "pgn",
-        restore() {
-          state = documentState;
-          setDocumentSource();
-          control.value = state.orientationMode;
-          if (status) status.textContent = label;
-          renderState();
-          updateGameSelector();
-        },
+    state.viewEntry = {
+      type: "pgn",
+      url: positionLink.url(window.location.href, currentPosition()),
+      replace: Boolean(preview),
+      restore() {
+        state = documentState;
+        setDocumentSource();
+        control.value = state.orientationMode;
+        if (status) status.textContent = label;
+        renderState();
+        updateGameSelector();
+        updateShareControls();
       },
+    };
+    updateShareControls();
+    return document.dispatchEvent(new CustomEvent("viewer:show-document", {
+      detail: state.viewEntry,
       cancelable: true,
     }));
   }
 
   async function tryLoadFromQuery() {
+    const position = positionLink.parse(window.location.href);
+    if (position) {
+      const root = buildMoveTree(position.moves.join(" "), position.start);
+      const games = root ? [{ root, title: position.title, headers: {} }] : [];
+      const match = positionLink.findGame(games, position);
+      if (match) {
+        openGames(games, "Stelling geopend via een gedeelde link.", { match, preview: position, orientation: position.orientation });
+        return true;
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     const pgnParam = params.get("pgn");
     state.chapterMarkdown = params.get("markdown") || "";
@@ -828,6 +930,9 @@
     const board = document.querySelector("[data-pgn-board]");
     const resetButton = document.querySelector("[data-pgn-reset]");
     const branches = document.querySelector("[data-pgn-branches]");
+    document.querySelector("[data-copy-position]").addEventListener("click", copyPosition);
+    const openSource = document.querySelector("[data-open-position-source]");
+    openSource.addEventListener("click", () => openPositionSource(openSource));
 
     if (picker) {
       picker.addEventListener("change", async function () {
@@ -838,7 +943,9 @@
 
         try {
           const contents = await Promise.all(files.map(function (file) { return file.text(); }));
-          loadPgnText(contents.join("\n\n"), `PGN geladen uit: ${files.map(function (file) { return file.name; }).join(", ")}.`);
+          loadPgnText(contents.join("\n\n"), `PGN geladen uit: ${files.map(function (file) { return file.name; }).join(", ")}.`, {
+            path: files.length === 1 ? files[0].name : "",
+          });
         } catch {
           document.querySelector("[data-pgn-status]").textContent = "Het PGN-bestand kon niet worden geopend.";
         }
@@ -864,6 +971,7 @@
         state.orientationMode = orientation.value;
         state.orientation = orientation.value === "auto" ? state.sourceOrientation : orientation.value;
         renderState();
+        updatePositionUrl();
       });
     }
 
@@ -1037,6 +1145,6 @@
     await tryLoadFromQuery();
   }
 
-  window.PgnViewer = {open: loadPgnText};
+  window.PgnViewer = { open: loadPgnText, positionSources };
   main();
 })();

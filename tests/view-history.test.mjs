@@ -28,26 +28,37 @@ test("terug en vooruit wisselen tussen documenten en de bestandslijst", () => {
     "[data-browse-pane]": browse,
     "[data-view-pane]": view,
   })[selector];
-  Object.assign(window, { scrollY: 0, scrollTo() {} });
-  const entries = [null];
+  const homeUrl = "https://example.test/index.html";
+  Object.assign(window, { location: { href: homeUrl }, scrollY: 0, scrollTo() {} });
+  const entries = [{ state: null, url: homeUrl }];
   let index = 0;
   const history = {
-    get state() { return entries[index]; },
-    replaceState(state) { entries[index] = state; },
-    pushState(state) { entries.splice(++index, Infinity, state); },
+    get state() { return entries[index].state; },
+    replaceState(state, title, url = window.location.href) {
+      entries[index] = { state, url };
+      window.location.href = url;
+    },
+    pushState(state, title, url) {
+      entries.splice(++index, Infinity, { state, url });
+      window.location.href = url;
+    },
   };
   function traverse(direction) {
     index = Math.min(Math.max(0, index + direction), entries.length - 1);
+    window.location.href = entries[index].url;
     window.dispatchEvent(Object.assign(new Event("popstate"), { state: history.state }));
   }
-  vm.runInNewContext(source, { document, window, history });
+  vm.runInNewContext(source, { document, window, history, URL });
   let currentDocument;
   function open(type, name) {
     currentDocument = name;
+    const detail = { type, restore() { currentDocument = name; } };
+    if (type === "pgn") detail.url = homeUrl + "?zet=1";
     document.dispatchEvent(new CustomEvent("viewer:show-document", {
-      detail: { type, restore() { currentDocument = name; } },
+      detail,
       cancelable: true,
     }));
+    return detail;
   }
   open("pgn", "Eerste partij");
   open("markdown", "Hoofdstuktekst");
@@ -70,4 +81,15 @@ test("terug en vooruit wisselen tussen documenten en de bestandslijst", () => {
   traverse(1);
   assert.equal(markdown.hidden, false);
   assert.equal(currentDocument, "Hoofdstuktekst");
+
+  const party = open("pgn", "Derde partij");
+  browseButton.dispatchEvent(new Event("click"));
+  viewButton.dispatchEvent(new Event("click"));
+  party.url = homeUrl + "?zet=2";
+  document.dispatchEvent(new CustomEvent("viewer:update-url", { detail: party }));
+  assert.equal(window.location.href, party.url);
+  traverse(-1);
+  assert.equal(window.location.href, homeUrl);
+  traverse(-1);
+  assert.equal(window.location.href, party.url);
 });

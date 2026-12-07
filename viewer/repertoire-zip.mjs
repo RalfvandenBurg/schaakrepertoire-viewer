@@ -94,6 +94,13 @@ if (panel) {
   let archive;
   let folder = "";
 
+  window.PgnViewer.positionSources.zip = async path => {
+    await initialization;
+    const file = archive?.files.get(path);
+    if (!file) throw new Error("Importeer onder Bladeren de repertoire-ZIP met dit PGN-bestand.");
+    return decoder.decode(file);
+  };
+
   function renderFolder(path) {
     folder = path;
     get("path").textContent = archive.name + (folder ? " / " + folder.slice(0, -1) : "");

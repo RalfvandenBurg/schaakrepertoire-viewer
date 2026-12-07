@@ -1184,7 +1184,7 @@
     }
     renderDocument(fragment);
     const shouldScroll = document.dispatchEvent(new CustomEvent("viewer:show-document", {
-      detail: { type: "markdown", restore: renderDocument },
+      detail: { type: "markdown", restore: renderDocument, url: source === "link" ? window.location.href : "" },
       cancelable: true,
     }));
     if (shouldScroll && source !== "local") root.scrollIntoView({ block: "start" });

@@ -109,6 +109,14 @@
     finally {reader.releaseLock();}
     return {name:item.name, text:await new Blob(chunks).text()};
   }
+  window.PgnViewer.positionSources.onedrive = async path => {
+    if (!account || !root) throw new Error('Meld je onder Bladeren aan bij OneDrive en open je repertoiremap.');
+    try {
+      return (await readFile(path.split('/'))).text;
+    } catch (error) {
+      throw new Error(errorText(error));
+    }
+  };
   async function openFile(parts, fragment = '') {
     say('Bestand uit OneDrive lezen…');
     const file = await readFile(parts);
