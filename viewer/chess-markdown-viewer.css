@@ -210,6 +210,19 @@ body {
 }
 
 .pgn-share {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  border-top: 1px solid #dcdcdc;
+  padding-top: 16px;
+}
+
+.pgn-share h2 {
+  margin: 0 0 4px;
+  font-size: 1.12rem;
+}
+
+.pgn-share-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -220,10 +233,18 @@ body {
   font-size: 0.9rem;
 }
 
-.pgn-share textarea {
+.pgn-share textarea,
+.pgn-share input {
   box-sizing: border-box;
   width: 100%;
+  padding: 8px;
+  border: 1px solid #aaa;
+  border-radius: 6px;
   font: inherit;
+}
+
+.pgn-share input {
+  max-width: 24rem;
 }
 
 .board-status {

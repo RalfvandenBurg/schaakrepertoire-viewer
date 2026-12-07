@@ -37,4 +37,5 @@ test("de gekopieerde vraag bevat zelfstandig herkenbare informatie over de stell
   assert.ok(text.includes(fen));
   assert.ok(text.includes(url(page, position)));
   assert.match(text, /Mijn vraag\s*$/);
+  assert.match(question(position, ["2.Nc3"], fen, url(page, position), "Waarom hier Pc3?"), /Mijn vraag\nWaarom hier Pc3\?\n$/);
 });

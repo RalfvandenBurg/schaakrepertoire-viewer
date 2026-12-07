@@ -59,7 +59,7 @@
     return matches.length === 1 ? matches[0] : null;
   }
 
-  function question(position, labels, fen, link) {
+  function question(position, labels, fen, link, text = "") {
     return [
       `Partij — ${position.title}`,
       position.path && `Bestand — ${position.path}`,
@@ -67,7 +67,7 @@
       labels.length && `Variant — ${labels.join(" ")}`,
       `FEN — ${fen}`,
       `Link — ${link}`,
-    ].filter(Boolean).join("\n") + "\n\nMijn vraag\n";
+    ].filter(Boolean).join("\n") + "\n\nMijn vraag\n" + (text ? text + "\n" : "");
   }
 
   globalThis.RepertoirePosition = { parse, url, findGame, question };

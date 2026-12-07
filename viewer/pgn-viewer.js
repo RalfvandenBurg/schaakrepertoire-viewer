@@ -17,6 +17,8 @@
   const updateEnginePosition = window.createPgnAnalysis();
   const positionLink = window.RepertoirePosition;
   const positionSources = {};
+  const inboxFolderKey = "repertoire.onedrive.questionFolder";
+  let savingQuestion = false;
 
   let state = {
     orientation: "white",
@@ -738,11 +740,35 @@
     };
   }
 
+  function activeDraft() {
+    const position = currentPosition();
+    const key = JSON.stringify([position.game, position.moves]);
+    if (!state.questionDrafts.has(key)) state.questionDrafts.set(key, { text: "" });
+    return state.questionDrafts.get(key);
+  }
+
+  function draftSaved(draft, folder) {
+    return draft.attempt?.savedPath && draft.attempt.folder === folder &&
+      draft.attempt.question === draft.text.trim();
+  }
+
+  function updateSaveButton() {
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    const draft = activeDraft();
+    document.querySelector("[data-save-position]").disabled = savingQuestion ||
+      !draft.text.trim() || !folder || Boolean(draftSaved(draft, folder));
+  }
+
   function updateShareControls() {
     document.querySelector("[data-pgn-share]").hidden = !state.viewEntry;
     document.querySelector("[data-open-position-source]").hidden = !state.preview || state.preview.source === "local";
-    document.querySelector("[data-position-status]").textContent = "";
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    const draft = activeDraft();
+    document.querySelector("[data-position-question]").value = draft.text;
+    document.querySelector("[data-position-status]").textContent =
+      draftSaved(draft, folder) ? "Opgeslagen in " + draft.attempt.savedPath : "";
     document.querySelector("[data-position-copy-text]").hidden = true;
+    updateSaveButton();
   }
 
   function updatePositionUrl() {
@@ -754,15 +780,22 @@
     document.dispatchEvent(new CustomEvent("viewer:update-url", { detail: state.viewEntry }));
   }
 
+  function questionText(text) {
+    const labels = state.history.slice(1, state.index + 1).map(node => node.label);
+    return positionLink.question(currentPosition(), labels, state.history[state.index].fen, state.viewEntry.url, text);
+  }
+
   async function copyPosition() {
     const entry = state.viewEntry;
     const positionUrl = entry.url;
-    const labels = state.history.slice(1, state.index + 1).map(node => node.label);
-    const text = positionLink.question(currentPosition(), labels, state.history[state.index].fen, positionUrl);
+    const question = activeDraft().text.trim();
+    const text = questionText(question);
     const status = document.querySelector("[data-position-status]");
     try {
       await navigator.clipboard.writeText(text);
-      if (state.viewEntry === entry && entry.url === positionUrl) status.textContent = "Gekopieerd. Plak de tekst en voeg je vraag toe.";
+      if (state.viewEntry === entry && entry.url === positionUrl) {
+        status.textContent = question ? "Vraag gekopieerd." : "Gekopieerd. Plak de tekst en voeg je vraag toe.";
+      }
     } catch {
       if (state.viewEntry !== entry || entry.url !== positionUrl) return;
       const field = document.querySelector("[data-position-copy-text]");
@@ -771,6 +804,36 @@
       field.focus();
       field.select();
       status.textContent = "Kopieer de geselecteerde tekst.";
+    }
+  }
+
+  async function savePositionQuestion() {
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    const status = document.querySelector("[data-position-status]");
+    const draft = activeDraft();
+    const question = draft.text.trim();
+    if (savingQuestion || !question || !folder || draftSaved(draft, folder)) return;
+
+    const text = "# Repertoirevraag\n\n" + questionText(question);
+    if (draft.attempt?.folder !== folder || draft.attempt.question !== question) {
+      draft.attempt = { folder, question, name: "Vraag-" + crypto.randomUUID() + ".md", text };
+    }
+    const attempt = draft.attempt;
+    const stillCurrent = () => draft === activeDraft() && draft.text.trim() === question &&
+      document.querySelector("[data-position-folder]").value.trim() === folder;
+    try {
+      savingQuestion = true;
+      updateSaveButton();
+      status.textContent = "Opslaan in OneDrive…";
+      const save = window.PgnViewer.saveQuestionToOneDrive;
+      if (!save) throw new Error("OneDrive is nog niet beschikbaar.");
+      attempt.savedPath = await save(folder, attempt.name, attempt.text);
+      if (stillCurrent()) status.textContent = "Opgeslagen in " + attempt.savedPath;
+    } catch (error) {
+      if (stillCurrent()) status.textContent = error.message || "De vraag kon niet worden opgeslagen.";
+    } finally {
+      savingQuestion = false;
+      updateSaveButton();
     }
   }
 
@@ -790,6 +853,7 @@
       if (stillCurrent()) {
         loadPgnText(text, `Geopend uit repertoire: ${position.path}`, {
           source: position.source, path: position.path, orientation: position.orientation, position,
+          questionDraft: activeDraft(),
         });
       }
     } catch (error) {
@@ -834,7 +898,7 @@
     return openGames(parsedGames, label, { ...options, match });
   }
 
-  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview } = {}) {
+  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview, questionDraft } = {}) {
     const status = document.querySelector("[data-pgn-status]");
     const commentBox = document.querySelector("[data-pgn-comment]");
     function setDocumentSource() {
@@ -844,7 +908,7 @@
       commentBox.dataset.documentPath = path;
     }
     setDocumentSource();
-    state = { ...state, viewEntry: null, preview, positionSource: source, positionPath: path };
+    state = { ...state, viewEntry: null, preview, positionSource: source, positionPath: path, questionDrafts: new Map() };
     state.sourceOrientation = orientation === "black" ? "black" : "white";
     const control = document.querySelector("[data-pgn-orientation]");
     if (orientation) control.value = "auto";
@@ -871,6 +935,7 @@
         updateShareControls();
       },
     };
+    if (questionDraft) Object.assign(activeDraft(), questionDraft);
     updateShareControls();
     return document.dispatchEvent(new CustomEvent("viewer:show-document", {
       detail: state.viewEntry,
@@ -930,6 +995,20 @@
     const board = document.querySelector("[data-pgn-board]");
     const resetButton = document.querySelector("[data-pgn-reset]");
     const branches = document.querySelector("[data-pgn-branches]");
+    const folder = document.querySelector("[data-position-folder]");
+    try {
+      folder.value = localStorage.getItem(inboxFolderKey) || folder.value;
+    } catch {}
+    folder.addEventListener("change", () => {
+      try { localStorage.setItem(inboxFolderKey, folder.value.trim()); } catch {}
+    });
+    folder.addEventListener("input", updateShareControls);
+    document.querySelector("[data-position-question]").addEventListener("input", event => {
+      activeDraft().text = event.target.value;
+      document.querySelector("[data-position-status]").textContent = "";
+      updateSaveButton();
+    });
+    document.querySelector("[data-save-position]").addEventListener("click", savePositionQuestion);
     document.querySelector("[data-copy-position]").addEventListener("click", copyPosition);
     const openSource = document.querySelector("[data-open-position-source]");
     openSource.addEventListener("click", () => openPositionSource(openSource));

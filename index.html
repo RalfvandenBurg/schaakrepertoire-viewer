@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=stellingslink">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=vrageninbox">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -90,12 +90,6 @@
               <button type="button" class="pgn-branch-nav" data-nav="mainline" aria-label="Hoofdvariant"><span class="pgn-nav-full">Hoofdvariant</span><span class="pgn-nav-short">Hoofd</span></button>
             </div>
             <span class="visually-hidden" data-pgn-board-status role="status"></span>
-            <div class="pgn-share" data-pgn-share hidden>
-              <button type="button" class="board-reset" data-copy-position>Kopieer vraag over deze zet</button>
-              <button type="button" class="board-reset" data-open-position-source hidden>Open in repertoire</button>
-              <span class="pgn-share-status" data-position-status role="status"></span>
-              <textarea data-position-copy-text aria-label="Tekst voor je vraag" rows="5" readonly hidden></textarea>
-            </div>
             <div class="pgn-comment" data-pgn-comment hidden></div>
             <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
             <div class="viewer-control" data-pgn-game-control hidden>
@@ -117,6 +111,22 @@
               <button type="button" class="board-reset" data-pgn-reset>Reset naar huidige partijstelling</button>
               <button type="button" class="board-reset" data-pgn-engine-toggle aria-pressed="true" disabled>Stop engine</button>
             </details>
+            <section class="pgn-share" data-pgn-share aria-labelledby="pgn-question-heading" hidden>
+              <h2 id="pgn-question-heading">Vraag over deze zet</h2>
+              <label for="pgn-question">Je vraag</label>
+              <textarea id="pgn-question" data-position-question rows="3"></textarea>
+              <div class="pgn-share-actions">
+                <button type="button" class="board-reset" data-copy-position>Kopieer vraag over deze zet</button>
+                <button type="button" class="board-reset" data-open-position-source hidden>Open in repertoire</button>
+              </div>
+              <label for="pgn-question-folder">Map in je schaakmap</label>
+              <input id="pgn-question-folder" data-position-folder type="text" value="00-Inbox/Vragen" autocomplete="off">
+              <div class="pgn-share-actions">
+                <button type="button" class="board-reset" data-save-position disabled>Opslaan in OneDrive</button>
+                <span class="pgn-share-status" data-position-status role="status"></span>
+              </div>
+              <textarea data-position-copy-text aria-label="Tekst voor je vraag" rows="5" readonly hidden></textarea>
+            </section>
           </div>
         </section>
       </div>
@@ -129,10 +139,10 @@
   <script src="./viewer/repertoire-orientation.js"></script>
   <script src="./viewer/chess-markdown-viewer.js?v=stellingslink"></script>
   <script src="./viewer/pgn-engine.js?v=engine-score"></script>
-  <script src="./viewer/position-link.js?v=stellingslink"></script>
-  <script src="./viewer/pgn-viewer.js?v=stellingslink"></script>
+  <script src="./viewer/position-link.js?v=vrageninbox"></script>
+  <script src="./viewer/pgn-viewer.js?v=vrageninbox"></script>
   <script src="./viewer/msal-browser.min.js"></script>
-  <script src="./viewer/onedrive.js?v=stellingslink"></script>
+  <script src="./viewer/onedrive.js?v=vrageninbox"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>
   <script type="module" src="./viewer/repertoire-zip.mjs?v=stellingslink"></script>
 </body>
