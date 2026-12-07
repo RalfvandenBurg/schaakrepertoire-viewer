@@ -13,11 +13,12 @@ async function engine(fen = start) {
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
-    remove() {}, setAttribute() {},
+    remove() {}, setAttribute(name, value) { this[name] = value; },
     addEventListener(type, handler) { this.handlers[type] = handler; },
   });
   const nodes = new Map(["score", "toggle", "variants", "lines", "status"].map(name => [name, element()]));
   const pane = element();
+  nodes.get("variants").hidden = true;
   nodes.get("score").closest = () => pane;
   const commands = [];
   const worker = { postMessage: command => commands.push(command), terminate() {} };
@@ -63,8 +64,9 @@ async function engine(fen = start) {
 test("openklappen toont drie legale enginevarianten in SAN met afzonderlijke scores", async () => {
   const e = await engine();
   assert.ok(e.commands.includes("setoption name MultiPV value 1"));
-  e.nodes.get("variants").open = true;
-  e.nodes.get("variants").handlers.toggle();
+  e.nodes.get("score").handlers.click();
+  assert.equal(e.nodes.get("score")["aria-expanded"], "true");
+  assert.equal(e.nodes.get("variants").hidden, false);
   assert.equal(e.commands.at(-1), "stop");
   e.line("bestmove e2e4");
   e.search();
@@ -79,8 +81,8 @@ test("openklappen toont drie legale enginevarianten in SAN met afzonderlijke sco
   assert.equal(e.nodes.get("score").textContent, "+0,35");
   assert.equal(lines[2].children[0].textContent, "+0,20");
   assert.equal(e.nodes.get("status").hidden, true);
-  e.nodes.get("variants").open = false;
-  e.nodes.get("variants").handlers.toggle();
+  e.nodes.get("score").handlers.click();
+  assert.equal(e.nodes.get("score")["aria-expanded"], "false");
   e.line("bestmove e2e4");
   e.search();
   assert.equal(e.commands.filter(command => command.startsWith("setoption")).at(-1), "setoption name MultiPV value 1");

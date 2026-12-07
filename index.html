@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=enginevarianten">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=analyse-compact">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -20,6 +20,20 @@
         <h1>Repertoire viewer</h1>
         <p>Blader door je repertoiremap en open notities en partijen.</p>
       </header>
+      <details class="onedrive-panel new-analysis" data-new-analysis>
+        <summary>Nieuwe partijanalyse</summary>
+        <label for="analysis-title">Naam van de analyse (optioneel)</label>
+        <input id="analysis-title" data-analysis-title type="text" placeholder="Bijvoorbeeld mijn partij van gisteren">
+        <label for="analysis-pgn">Plak een partij in PGN</label>
+        <textarea id="analysis-pgn" data-analysis-pgn rows="6"></textarea>
+        <label for="analysis-file">Of kies een PGN-bestand</label>
+        <input id="analysis-file" data-analysis-file type="file" accept=".pgn,application/x-chess-pgn,text/plain">
+        <div class="od-actions">
+          <button type="button" data-analysis-open>Open partij</button>
+          <button type="button" data-analysis-empty>Begin met leeg bord</button>
+        </div>
+        <p data-analysis-start-status role="status"></p>
+      </details>
       <section class="onedrive-panel" data-onedrive aria-labelledby="onedrive-heading">
         <h2 id="onedrive-heading">Openen uit OneDrive</h2>
         <p>Meld je aan met je persoonlijke Microsoft-account om je repertoiremap te openen. De koppeling vraagt toestemming om je OneDrive-bestanden te lezen.</p>
@@ -77,8 +91,15 @@
           <div class="board-card board-card-pgn">
             <div class="pgn-board-heading">
               <p class="pgn-file-title" data-pgn-title>Geen partij geladen</p>
-              <output class="pgn-engine-score" data-pgn-engine-score aria-live="off" aria-label="Engine-evaluatie">—</output>
+              <button type="button" class="pgn-engine-score" data-pgn-engine-score aria-expanded="false" aria-controls="pgn-engine-variants" aria-label="Engine-evaluatie; enginevarianten tonen">—</button>
             </div>
+            <section id="pgn-engine-variants" class="pgn-engine-variants" data-pgn-engine-variants aria-label="Enginevarianten" hidden>
+              <p class="viewer-status">Stockfish 19 Lite · scores vanuit wit</p>
+              <div class="pgn-engine-results">
+                <p class="viewer-status" data-pgn-engine-status>Stockfish rekent…</p>
+                <ol class="pgn-engine-lines" data-pgn-engine-lines></ol>
+              </div>
+            </section>
             <div class="board cg-wrap orientation-white" data-pgn-board><cg-container><cg-board></cg-board></cg-container><coords class="ranks"></coords><coords class="files"></coords></div>
             <div class="pgn-controls">
               <button type="button" data-nav="start" aria-label="Naar het begin">|&lt;</button>
@@ -90,12 +111,6 @@
               <button type="button" class="pgn-branch-nav" data-nav="mainline" aria-label="Hoofdvariant"><span class="pgn-nav-full">Hoofdvariant</span><span class="pgn-nav-short">Hoofd</span></button>
             </div>
             <span class="visually-hidden" data-pgn-board-status role="status"></span>
-            <details class="pgn-engine-variants" data-pgn-engine-variants>
-              <summary>Enginevarianten</summary>
-              <p class="viewer-status">Stockfish 19 Lite · scores vanuit wit</p>
-              <p class="viewer-status" data-pgn-engine-status>Stockfish rekent…</p>
-              <ol class="pgn-engine-lines" data-pgn-engine-lines></ol>
-            </details>
             <div class="pgn-comment" data-pgn-comment hidden></div>
             <details class="pgn-comment-editor" data-pgn-comment-editor hidden>
               <summary data-pgn-comment-action>Commentaar toevoegen</summary>
@@ -111,6 +126,15 @@
               <select id="pgn-game" data-pgn-game></select>
             </div>
             <div class="pgn-move-list" data-pgn-move-list></div>
+            <section class="pgn-share" data-analysis-save hidden aria-labelledby="analysis-save-heading">
+              <h2 id="analysis-save-heading">Partijanalyse naar inbox</h2>
+              <label for="analysis-notes">Wat wil je laten analyseren?</label>
+              <textarea id="analysis-notes" data-analysis-notes rows="3"></textarea>
+              <label for="analysis-folder">Inboxmap in je schaakmap</label>
+              <input id="analysis-folder" data-analysis-folder type="text" value="00-Inbox/Partijen">
+              <button type="button" class="board-reset" data-analysis-send>Verstuur partijanalyse naar inbox</button>
+              <p data-analysis-save-status role="status"></p>
+            </section>
             <details class="viewer-options">
               <summary>Weergave en bestand</summary>
               <p class="viewer-status" data-pgn-status>Kies een of meer PGN-bestanden.</p>
@@ -152,9 +176,10 @@
   <script src="./viewer/chess-0.10.3.min.js"></script>
   <script src="./viewer/repertoire-orientation.js"></script>
   <script src="./viewer/chess-markdown-viewer.js?v=stellingslink"></script>
-  <script src="./viewer/pgn-engine.js?v=uitklapbare-varianten"></script>
+  <script src="./viewer/pgn-engine.js?v=evaluatie-uitklappen"></script>
   <script src="./viewer/position-link.js?v=vrageninbox"></script>
-  <script src="./viewer/pgn-viewer.js?v=meespelen-varianten"></script>
+  <script src="./viewer/pgn-analysis.js"></script>
+  <script src="./viewer/pgn-viewer.js?v=nieuwe-partijanalyse"></script>
   <script src="./viewer/msal-browser.min.js"></script>
   <script src="./viewer/onedrive.js?v=vrageninbox"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>

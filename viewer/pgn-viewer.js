@@ -20,6 +20,7 @@
   const inboxFolderKey = "repertoire.onedrive.questionFolder";
   let savingQuestion = false;
   let savingComment = false;
+  let savingAnalysis = false;
 
   let state = {
     orientation: "white",
@@ -101,36 +102,42 @@
       return null;
     }
 
-    const root = { fen: replay.fen(), label: "Startstelling", comment: "", children: [], parent: null };
+    const root = { fen: replay.fen(), label: "Startstelling", comment: "", children: [], parent: null, errors: [] };
     const variations = [];
     let current = root;
     let pendingComment = "";
     let pendingChapters = [];
+    let pendingRawComments = [];
     let skip = false;
     const tokens = movetext.match(/\{[^}]*\}|;[^\r\n]*|^%[^\r\n]*|[()]|\$\d+|[^\s{}();$]+/gm) || [];
 
     for (const token of tokens) {
       if (token === "(") {
-        variations.push({ current, pendingComment, pendingChapters, skip });
+        variations.push({ current, pendingComment, pendingChapters, pendingRawComments, skip });
         if (!skip && current.parent) {
           current = current.parent;
           replay.load(current.fen);
         }
         pendingComment = "";
         pendingChapters = [];
+        pendingRawComments = [];
         continue;
       }
 
       if (token === ")") {
         const previous = variations.pop();
         if (previous) {
-          ({ current, pendingComment, pendingChapters, skip } = previous);
+          ({ current, pendingComment, pendingChapters, pendingRawComments, skip } = previous);
           replay.load(current.fen);
-        }
+        } else root.errors.push(")");
         continue;
       }
 
-      if (skip || token.startsWith("%") || token.startsWith("$")) {
+      if (skip || token.startsWith("%")) {
+        continue;
+      }
+      if (token.startsWith("$")) {
+        (current.nags ||= []).push(Number(token.slice(1)));
         continue;
       }
 
@@ -138,12 +145,15 @@
         const chapters = Array.from(token.matchAll(/\[%chapter\s+(\d+\.\d+)\]/g), function (match) {
           return match[1];
         });
-        const text = cleanComment(token.startsWith("{") ? token.slice(1, -1) : token.slice(1));
+        const raw = token.startsWith("{") ? token.slice(1, -1) : token.slice(1);
+        const text = cleanComment(raw);
         const variation = variations[variations.length - 1];
         if (variation && current === variation.current.parent) {
           pendingComment = [pendingComment, text].filter(Boolean).join("\n\n");
           pendingChapters.push(...chapters);
+          pendingRawComments.push(raw);
         } else {
+          (current.rawComments ||= []).push(raw);
           current.comment = [current.comment, text].filter(Boolean).join("\n\n");
           if (chapters.length) {
             current.chapters = (current.chapters || []).concat(chapters);
@@ -160,6 +170,7 @@
       const moveNumber = current.fen.split(" ")[5];
       const move = replay.move(san, { sloppy: true });
       if (!move) {
+        root.errors.push(san);
         skip = true;
         continue;
       }
@@ -170,6 +181,7 @@
         move,
         label: `${moveNumber}${move.color === "w" ? "." : "..."}${move.san}`,
         comment: pendingComment,
+        rawComments: pendingRawComments,
         children: [],
         parent: current
       };
@@ -180,8 +192,10 @@
       current = node;
       pendingComment = "";
       pendingChapters = [];
+      pendingRawComments = [];
     }
 
+    if (variations.length) root.errors.push("(");
     return root;
   }
 
@@ -464,7 +478,7 @@
     return {
       headers,
       root,
-      title: (headers.Event && headers.Event !== "?" ? headers.Event : "") ||
+      title: headers.AnalysisTitle || (headers.Event && headers.Event !== "?" ? headers.Event : "") ||
         [headers.White, headers.Black].filter(Boolean).join(" - ") || "PGN-partij"
     };
   }
@@ -871,6 +885,81 @@
     document.querySelector("[data-position-copy-text]").hidden = true;
     updateSaveButton();
     updateCommentControls();
+    updateAnalysisControls();
+  }
+
+  function analysisText() {
+    return window.PgnAnalysis.serialize(state.games, {
+      notes: state.newAnalysis.notes,
+      commentAt(game, moves) {
+        return state.questionDrafts.get(JSON.stringify([game, moves]))?.commentEdit?.text;
+      }
+    });
+  }
+
+  function updateAnalysisControls() {
+    document.querySelector("[data-analysis-save]").hidden = !state.newAnalysis;
+    if (!state.newAnalysis) return;
+    document.querySelector("[data-analysis-notes]").value = state.newAnalysis.notes;
+    const draft = state.newAnalysis;
+    const folder = document.querySelector("[data-analysis-folder]").value.trim();
+    const saved = draft.attempt?.savedPath && draft.attempt.folder === folder && draft.attempt.text === analysisText();
+    document.querySelector("[data-analysis-send]").disabled = savingAnalysis || !folder || Boolean(saved);
+    document.querySelector("[data-analysis-save-status]").textContent = saved ? "Verzonden naar " + draft.attempt.savedPath : "";
+  }
+
+  function startNewAnalysis(empty = false) {
+    const status = document.querySelector("[data-analysis-start-status]");
+    const title = document.querySelector("[data-analysis-title]").value.trim();
+    const input = document.querySelector("[data-analysis-pgn]").value.trim();
+    const parsed = empty ? parsePgn('[Event "Nieuwe partijanalyse"]\n[SetUp "1"]\n[FEN "' + new window.Chess().fen() + '"]\n\n*') : null;
+    const games = empty ? [parsed] : splitPgnText(input).map(parsePgn);
+    if (!games.length || games.some(game => !game || game.root.errors.length)) {
+      status.textContent = "Voer een geldige PGN in, of kies Begin met leeg bord. Controleer ook de zetten in de zijvarianten.";
+      return;
+    }
+    if (title && games.length === 1) {
+      games[0].title = title;
+      games[0].headers.AnalysisTitle = title;
+      if (empty) games[0].headers.Event = title;
+    }
+    status.textContent = "";
+    openGames(games, "Nieuwe partijanalyse. Speel zetten en voeg desgewenst varianten en commentaar toe.", {
+      source: "local", newAnalysis: { notes: "" }
+    });
+  }
+
+  async function saveNewAnalysis() {
+    if (!state.newAnalysis || savingAnalysis) return;
+    const draft = state.newAnalysis;
+    const folder = document.querySelector("[data-analysis-folder]").value.trim();
+    if (!folder) return;
+    const text = analysisText();
+    if (draft.attempt?.folder !== folder || draft.attempt.text !== text) {
+      draft.attempt = { folder, text, name: "Analyse-" + crypto.randomUUID() + ".pgn" };
+    }
+    const attempt = draft.attempt;
+    if (attempt.savedPath) return;
+    const status = document.querySelector("[data-analysis-save-status]");
+    const stillCurrent = () => state.newAnalysis === draft && analysisText() === text &&
+      document.querySelector("[data-analysis-folder]").value.trim() === folder;
+    try {
+      savingAnalysis = true;
+      updateAnalysisControls();
+      status.textContent = "Versturen naar inbox…";
+      const save = window.PgnViewer.saveQuestionToOneDrive;
+      if (!save) throw new Error("OneDrive is nog niet beschikbaar.");
+      attempt.savedPath = await save(folder, attempt.name, text);
+      if (stillCurrent()) status.textContent = "Verzonden naar " + attempt.savedPath;
+    } catch (error) {
+      if (stillCurrent()) status.textContent = error.message || "De partijanalyse kon niet worden verstuurd.";
+    } finally {
+      savingAnalysis = false;
+      const currentStatus = status.textContent;
+      const unchanged = stillCurrent();
+      updateAnalysisControls();
+      if (unchanged) status.textContent = currentStatus;
+    }
   }
 
   function updatePositionUrl() {
@@ -1000,7 +1089,7 @@
     return openGames(parsedGames, label, { ...options, match });
   }
 
-  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview, questionDraft } = {}) {
+  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview, questionDraft, newAnalysis = null } = {}) {
     const status = document.querySelector("[data-pgn-status]");
     const commentBox = document.querySelector("[data-pgn-comment]");
     function setDocumentSource() {
@@ -1010,7 +1099,7 @@
       commentBox.dataset.documentPath = path;
     }
     setDocumentSource();
-    state = { ...state, viewEntry: null, preview, positionSource: source, positionPath: path, questionDrafts: new Map() };
+    state = { ...state, viewEntry: null, preview, newAnalysis, positionSource: source, positionPath: path, questionDrafts: new Map() };
     state.sourceOrientation = orientation === "black" ? "black" : "white";
     const control = document.querySelector("[data-pgn-orientation]");
     if (orientation) control.value = "auto";
@@ -1090,6 +1179,25 @@
   }
 
   function bindControls() {
+    document.querySelector("[data-analysis-open]").addEventListener("click", () => startNewAnalysis());
+    document.querySelector("[data-analysis-empty]").addEventListener("click", () => startNewAnalysis(true));
+    document.querySelector("[data-analysis-file]").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        document.querySelector("[data-analysis-pgn]").value = await file.text();
+        document.querySelector("[data-analysis-start-status]").textContent = "PGN geladen. Kies Open partij.";
+      } catch {
+        document.querySelector("[data-analysis-start-status]").textContent = "Het bestand kon niet worden gelezen.";
+      }
+    });
+    document.querySelector("[data-analysis-send]").addEventListener("click", saveNewAnalysis);
+    document.querySelector("[data-analysis-notes]").addEventListener("input", event => {
+      if (!state.newAnalysis) return;
+      state.newAnalysis.notes = event.target.value;
+      updateAnalysisControls();
+    });
+    document.querySelector("[data-analysis-folder]").addEventListener("input", updateAnalysisControls);
     const picker = document.querySelector("#pgn-file");
     const gameSelect = document.querySelector("[data-pgn-game]");
     const orientation = document.querySelector("[data-pgn-orientation]");
@@ -1109,6 +1217,7 @@
       activeCommentDraft().text = event.target.value;
       document.querySelector("[data-pgn-comment-status]").textContent = "";
       updateCommentSaveButton();
+      updateAnalysisControls();
     });
     document.querySelector("[data-save-comment]").addEventListener("click", savePositionComment);
     document.querySelector("[data-position-question]").addEventListener("input", event => {

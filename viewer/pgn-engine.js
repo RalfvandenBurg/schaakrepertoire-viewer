@@ -70,7 +70,7 @@
         const chess = new window.Chess();
         if (!chess.load(active.fen)) continue;
         const moves = [];
-        for (const uci of entry.pv.slice(0, 16)) {
+        for (const uci of entry.pv) {
           const number = chess.fen().split(" ")[5];
           const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
           if (!move) break;
@@ -85,7 +85,10 @@
         depth.className = "pgn-engine-depth";
         depth.textContent = `Diepte ${entry.depth}`;
         const continuation = document.createElement("span");
+        continuation.className = "pgn-engine-continuation";
+        continuation.tabIndex = 0;
         continuation.textContent = moves.join(" ");
+        continuation.title = continuation.textContent;
         item.append(evaluation, depth, continuation);
         lines.appendChild(item);
       }
@@ -95,7 +98,7 @@
     function showScore(value, description) {
       score.textContent = value;
       score.title = description;
-      score.setAttribute("aria-label", description);
+      score.setAttribute("aria-label", description + (variants.hidden ? " Enginevarianten tonen." : " Enginevarianten verbergen."));
     }
 
     function setButton() {
@@ -146,7 +149,7 @@
         }
 
         active = { fen, depth: 0, stopping: false, lines: new Map() };
-        worker.postMessage("setoption name MultiPV value " + (variants.open ? 3 : 1));
+        worker.postMessage("setoption name MultiPV value " + (variants.hidden ? 1 : 3));
         worker.postMessage("position fen " + fen);
         worker.postMessage("go movetime 1200");
       }, 120);
@@ -238,7 +241,10 @@
       } else clearLines("Stockfish rekent…");
       syncEngine();
     });
-    variants.addEventListener("toggle", function () {
+    score.addEventListener("click", function () {
+      variants.hidden = !variants.hidden;
+      score.setAttribute("aria-expanded", String(!variants.hidden));
+      showScore(score.textContent, score.title);
       if (!canAnalyze()) return;
       clearLines("Stockfish rekent…");
       if (active && !active.stopping) {

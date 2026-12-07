@@ -6,6 +6,7 @@ import vm from "node:vm";
 const source = await readFile(new URL("../viewer/pgn-viewer.js", import.meta.url), "utf8");
 const chessSource = await readFile(new URL("../viewer/chess-0.10.3.min.js", import.meta.url), "utf8");
 const linkSource = await readFile(new URL("../viewer/position-link.js", import.meta.url), "utf8");
+const analysisSource = await readFile(new URL("../viewer/pgn-analysis.js", import.meta.url), "utf8");
 
 function viewer(pgn = '[Event "Test"]\n\n1. e4 { Uitleg bij e4. } e5 (1... c5 2. Nf3) 2. Nf3 *') {
   class Element {
@@ -39,10 +40,15 @@ function viewer(pgn = '[Event "Test"]\n\n1. e4 { Uitleg bij e4. } e5 (1... c5 2.
     "[data-position-copy-text]",
     "[data-pgn-comment-editor]", "[data-pgn-comment-action]", "[data-pgn-comment-edit]",
     "[data-save-comment]", "[data-pgn-comment-status]",
+    "[data-analysis-open]", "[data-analysis-empty]", "[data-analysis-file]",
+    "[data-analysis-pgn]", "[data-analysis-title]", "[data-analysis-start-status]",
+    "[data-analysis-save]", "[data-analysis-notes]", "[data-analysis-folder]",
+    "[data-analysis-send]", "[data-analysis-save-status]",
   ];
   const nodes = new Map(selectors.map(selector => [selector, new Element()]));
   nodes.get("[data-pgn-orientation]").value = "auto";
   nodes.get("[data-position-folder]").value = "00-Inbox/Vragen";
+  nodes.get("[data-analysis-folder]").value = "00-Inbox/Partijen";
   const events = [];
   let engineFen;
   let uuid = 0;
@@ -64,6 +70,7 @@ function viewer(pgn = '[Event "Test"]\n\n1. e4 { Uitleg bij e4. } e5 (1... c5 2.
   context.window = context;
   vm.runInContext(chessSource, context);
   vm.runInContext(linkSource, context);
+  vm.runInContext(analysisSource, context);
   assert.ok(source.includes("\n  main();"));
   vm.runInContext(source.replace("\n  main();", `
     window.testApi = {
@@ -263,4 +270,87 @@ test("een mislukte verzending kan zonder duplicaat worden herhaald en overschrij
   assert.equal(v.nodes.get("[data-pgn-comment-status]").textContent, "");
   v.api.goToMove(0);
   assert.match(v.nodes.get("[data-pgn-comment-status]").textContent, /Verzonden naar/);
+});
+
+test("een lege partijanalyse bewaart alle eigen vertakkingen en commentaren in één inbox-PGN", async () => {
+  const v = viewer();
+  v.nodes.get("[data-analysis-title]").value = "Mijn nieuwe partij";
+  v.nodes.get("[data-analysis-empty]").emit("click");
+  assert.equal(v.api.state.title, "Mijn nieuwe partij");
+  assert.equal(v.api.state.history.length, 1);
+  assert.equal(v.nodes.get("[data-analysis-save]").hidden, false);
+  v.drag("e2", "e4");
+  v.drag("e7", "e5");
+  v.api.goToMove(1);
+  v.drag("c7", "c5");
+  v.nodes.get("[data-pgn-comment-edit]").emit("input", { target: { value: "Mijn opmerking bij het Siciliaans." } });
+  v.nodes.get("[data-analysis-notes]").emit("input", { target: { value: "Waar kan ik mijn ontwikkeling verbeteren?" } });
+  const calls = [];
+  v.context.PgnViewer.saveQuestionToOneDrive = async (...args) => { calls.push(args); return args[0] + "/" + args[1]; };
+  await v.nodes.get("[data-analysis-send]").emit("click");
+  assert.equal(calls.length, 1);
+  const [folder, name, pgn] = calls[0];
+  assert.equal(folder, "00-Inbox/Partijen");
+  assert.match(name, /^Analyse-.*\.pgn$/);
+  assert.match(pgn, /\[Event "Mijn nieuwe partij"\]/);
+  assert.match(pgn, /Analyseverzoek: Waar kan ik mijn ontwikkeling verbeteren\?/);
+  assert.match(pgn, /1\.e4 1\.\.\.e5 \( 1\.\.\.c5 \{ Mijn opmerking bij het Siciliaans\. \} \)/);
+  assert.match(pgn, /\[AnalysisRequest "Partijanalyse gevraagd"\]/);
+  assert.equal(v.nodes.get("[data-analysis-send]").disabled, true);
+  await v.nodes.get("[data-analysis-send]").emit("click");
+  assert.equal(calls.length, 1);
+  v.drag("g1", "f3");
+  assert.equal(v.nodes.get("[data-analysis-send]").disabled, false);
+});
+
+test("PGN plakken behoudt headers, broncommentaar, NAGs en geneste varianten", async () => {
+  const v = viewer();
+  const input = '[Event "Bestaande partij"]\n[White "Speler"]\n[Result "1-0"]\n\n{ [%chapter 1.1] Bron } 1. d4 $1 { [%eval 0.3] Centrum. } d5 (1... Nf6 2. c4 (2. Nf3)) 2. c4 1-0';
+  v.nodes.get("[data-analysis-pgn]").value = input;
+  v.nodes.get("[data-analysis-open]").emit("click");
+  assert.equal(v.api.state.title, "Bestaande partij");
+  let saved;
+  v.context.PgnViewer.saveQuestionToOneDrive = async (folder, name, text) => { saved = text; return folder + "/" + name; };
+  await v.nodes.get("[data-analysis-send]").emit("click");
+  assert.match(saved, /\[White "Speler"\]/);
+  assert.match(saved, /\[Result "1-0"\]/);
+  assert.match(saved, /\[%chapter 1\.1\]/);
+  assert.match(saved, /1\.d4 \$1 \{\s*\[%eval 0\.3\] Centrum\./);
+  assert.match(saved, /\( 1\.\.\.Nf6 2\.c4 \( 2\.Nf3 \) \)/);
+  assert.match(saved, /1-0\s*$/);
+  assert.equal(v.api.state.games[0].root.errors.length, 0);
+});
+
+test("nieuwe partijanalyse weigert illegale zetten in een zijvariant en kan een PGN-bestand inlezen", async () => {
+  const v = viewer();
+  v.nodes.get("[data-analysis-pgn]").value = '[Event "Fout"]\n\n1. e4 (1. e5) e5 *';
+  v.nodes.get("[data-analysis-open]").emit("click");
+  assert.equal(v.api.state.newAnalysis, null);
+  assert.match(v.nodes.get("[data-analysis-start-status]").textContent, /geldige PGN/);
+  await v.nodes.get("[data-analysis-file]").emit("change", { target: { files: [{ text: async () => '[Event "Bestand"]\n\n1. c4 *' }] } });
+  v.nodes.get("[data-analysis-open]").emit("click");
+  assert.equal(v.api.state.title, "Bestand");
+  assert.equal(v.api.state.history[1].san, "c4");
+});
+
+test("analyse-opslag kan na een fout worden herhaald en houdt een nieuw geopende analyse bruikbaar", async () => {
+  const v = viewer();
+  const calls = [];
+  const start = () => v.nodes.get("[data-analysis-empty]").emit("click");
+  const send = () => v.nodes.get("[data-analysis-send]").emit("click");
+  start();
+  v.context.PgnViewer.saveQuestionToOneDrive = async (...args) => { calls.push(args); throw new Error("Geen verbinding"); };
+  await send();
+  assert.match(v.nodes.get("[data-analysis-save-status]").textContent, /Geen verbinding/);
+  assert.equal(v.nodes.get("[data-analysis-send]").disabled, false);
+  let complete;
+  v.context.PgnViewer.saveQuestionToOneDrive = (...args) => { calls.push(args); return new Promise(resolve => { complete = resolve; }); };
+  const pending = send();
+  assert.equal(calls[0][1], calls[1][1]);
+  start();
+  assert.equal(v.nodes.get("[data-analysis-send]").disabled, true);
+  complete("00-Inbox/Partijen/" + calls[1][1]);
+  await pending;
+  assert.equal(v.nodes.get("[data-analysis-send]").disabled, false);
+  assert.equal(v.nodes.get("[data-analysis-save-status]").textContent, "");
 });
