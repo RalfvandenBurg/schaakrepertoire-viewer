@@ -257,6 +257,40 @@
     return true;
   }
 
+  function playEngineLine(startFen, moves, ply) {
+    if (!state.analysisChess || state.analysisChess.fen() !== startFen ||
+        !Array.isArray(moves) || !Number.isInteger(ply) || ply < 1 || ply > moves.length) return false;
+    const replay = new window.Chess();
+    if (!replay.load(startFen)) return false;
+    const validated = [];
+    for (const uci of moves) {
+      if (typeof uci !== "string" || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false;
+      const move = replay.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      if (!move) return false;
+      validated.push({ move, fen: replay.fen() });
+    }
+    const prefix = state.history.slice(0, state.index + 1);
+    const line = [];
+    let current = prefix.at(-1);
+    for (const { move, fen } of validated) {
+      let next = current.children.find(node => node.move.from === move.from &&
+        node.move.to === move.to && node.move.promotion === move.promotion);
+      if (!next) {
+        next = {
+          fen, move, san: move.san,
+          label: `${current.fen.split(" ")[5]}${move.color === "w" ? "." : "..."}${move.san}`,
+          comment: "", children: [], parent: current, isAnalysis: true
+        };
+        current.children.push(next);
+      }
+      line.push(next);
+      current = next;
+    }
+    state.history = extendLine(prefix.concat(line.slice(0, -1)), line.at(-1));
+    goToMove(prefix.length - 1 + ply);
+    return true;
+  }
+
   function squareToCoords(square, orientation) {
     const files = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const fileIndex = files.indexOf(square[0]);
@@ -1449,6 +1483,6 @@
     await tryLoadFromQuery();
   }
 
-  window.PgnViewer = { open: loadPgnText, positionSources };
+  window.PgnViewer = { open: loadPgnText, positionSources, playEngineLine };
   main();
 })();

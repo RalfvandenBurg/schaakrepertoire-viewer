@@ -354,3 +354,49 @@ test("analyse-opslag kan na een fout worden herhaald en houdt een nieuw geopende
   assert.equal(v.nodes.get("[data-analysis-send]").disabled, false);
   assert.equal(v.nodes.get("[data-analysis-save-status]").textContent, "");
 });
+
+test("een enginezet volgt de gekozen variant tot die zet en bewaart de overige vervolgzetten", () => {
+  const v = viewer();
+  const root = v.api.state.history[0];
+  const e4 = root.children[0];
+  const c5 = e4.children[1];
+  const pv = ["e2e4", "c7c5", "g1f3", "b8c6"];
+  assert.equal(v.context.PgnViewer.playEngineLine(root.fen, pv, 2), true);
+  assert.equal(v.api.state.index, 2);
+  assert.equal(v.api.state.history[1], e4);
+  assert.equal(v.api.state.history[2], c5);
+  assert.equal(v.api.state.history[4].san, "Nc6");
+  assert.equal(e4.children[0].san, "e5");
+  assert.equal(e4.children.length, 2);
+  assert.equal(v.api.currentPosition().moves.join(" "), "e4 c5");
+  v.api.goToMove(0);
+  assert.equal(v.context.PgnViewer.playEngineLine(root.fen, pv, 3), true);
+  assert.equal(v.api.state.index, 3);
+  assert.equal(e4.children.length, 2);
+});
+
+test("oude of illegale engineregels veranderen de stelling en varianten niet", () => {
+  const v = viewer();
+  const root = v.api.state.history[0];
+  assert.equal(v.context.PgnViewer.playEngineLine(root.fen, ["d2d4", "e7e5", "g1g5"], 1), false);
+  assert.equal(root.children.length, 1);
+  assert.equal(v.api.state.index, 0);
+  v.drag("e2", "e4");
+  assert.equal(v.context.PgnViewer.playEngineLine(root.fen, ["d2d4"], 1), false);
+  assert.equal(v.api.state.index, 1);
+  assert.equal(v.context.PgnViewer.playEngineLine(v.api.state.analysisChess.fen(), ["e7e5"], 0), false);
+});
+
+test("een aangeklikte enginevariant bewaart onderpromoties en gaat mee in een nieuwe partijanalyse", async () => {
+  const v = viewer();
+  v.nodes.get("[data-analysis-pgn]").value = '[Event "Promotie"]\n[SetUp "1"]\n[FEN "7k/P7/8/8/8/8/8/7K w - - 0 42"]\n\n42. a8=Q+ *';
+  v.nodes.get("[data-analysis-open]").emit("click");
+  const fen = v.api.state.analysisChess.fen();
+  assert.equal(v.context.PgnViewer.playEngineLine(fen, ["a7a8n", "h8g7"], 1), true);
+  assert.equal(v.api.state.history[1].san, "a8=N");
+  assert.equal(v.api.state.history[2].san, "Kg7");
+  let exported;
+  v.context.PgnViewer.saveQuestionToOneDrive = async (folder, name, text) => { exported = text; return folder + "/" + name; };
+  await v.nodes.get("[data-analysis-send]").emit("click");
+  assert.match(exported, /42\.a8=Q\+ \( 42\.a8=N 42\.\.\.Kg7 \)/);
+});

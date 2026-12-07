@@ -389,6 +389,25 @@ body {
   scrollbar-width: thin;
 }
 
+.viewer-shell .pgn-engine-move {
+  min-height: 0;
+  height: 1.5rem;
+  line-height: 1.5rem;
+  vertical-align: top;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pgn-engine-move:hover,
+.pgn-engine-move:focus-visible {
+  color: #233d2a;
+  text-decoration: underline;
+}
+
 .pgn-file-title {
   min-width: 0;
   margin: 0;

@@ -87,8 +87,19 @@
         const continuation = document.createElement("span");
         continuation.className = "pgn-engine-continuation";
         continuation.tabIndex = 0;
-        continuation.textContent = moves.join(" ");
-        continuation.title = continuation.textContent;
+        const sourceFen = active.fen;
+        const pv = entry.pv.slice(0, moves.length);
+        continuation.title = moves.join(" ");
+        moves.forEach((label, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "pgn-engine-move";
+          button.textContent = label;
+          button.title = "Speel de enginevariant tot en met " + label;
+          button.addEventListener("click", () => window.PgnViewer?.playEngineLine(sourceFen, pv, index + 1));
+          if (index) continuation.append(" ");
+          continuation.appendChild(button);
+        });
         item.append(evaluation, depth, continuation);
         lines.appendChild(item);
       }

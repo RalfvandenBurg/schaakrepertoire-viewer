@@ -10,6 +10,8 @@ const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 async function engine(fen = start) {
   const element = () => ({
     hidden: false, open: false, children: [], handlers: {},
+    get textContent() { return this._text || this.children.map(child => typeof child === "string" ? child : child.textContent).join(""); },
+    set textContent(value) { this._text = value; this.children = []; },
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
@@ -21,6 +23,7 @@ async function engine(fen = start) {
   nodes.get("variants").hidden = true;
   nodes.get("score").closest = () => pane;
   const commands = [];
+  const played = [];
   const worker = { postMessage: command => commands.push(command), terminate() {} };
   const timers = new Map();
   let nextTimer = 0;
@@ -42,6 +45,7 @@ async function engine(fen = start) {
     setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
     clearTimeout(id) { timers.delete(id); },
     createStockfish19Worker: () => worker,
+    PgnViewer: { playEngineLine: (...args) => played.push(args) },
   });
   context.window = context;
   vm.runInContext(chess, context);
@@ -58,7 +62,7 @@ async function engine(fen = start) {
   line("uciok");
   line("readyok");
   search();
-  return { nodes, commands, line, search, setPosition };
+  return { nodes, commands, line, search, setPosition, played };
 }
 
 test("openklappen toont drie legale enginevarianten in SAN met afzonderlijke scores", async () => {
@@ -81,6 +85,13 @@ test("openklappen toont drie legale enginevarianten in SAN met afzonderlijke sco
   assert.equal(e.nodes.get("score").textContent, "+0,35");
   assert.equal(lines[2].children[0].textContent, "+0,20");
   assert.equal(e.nodes.get("status").hidden, true);
+  const moveButtons = lines[0].children[2].children.filter(child => typeof child === "object");
+  assert.equal(moveButtons.length, 3);
+  assert.equal(moveButtons[2].textContent, "2.Nf3");
+  moveButtons[2].handlers.click();
+  assert.equal(e.played[0][0], start);
+  assert.equal(e.played[0][1].join(" "), "e2e4 e7e5 g1f3");
+  assert.equal(e.played[0][2], 3);
   e.nodes.get("score").handlers.click();
   assert.equal(e.nodes.get("score")["aria-expanded"], "false");
   e.line("bestmove e2e4");
