@@ -19,6 +19,7 @@
   const positionSources = {};
   const inboxFolderKey = "repertoire.onedrive.questionFolder";
   let savingQuestion = false;
+  let savingComment = false;
 
   let state = {
     orientation: "white",
@@ -211,6 +212,35 @@
       state.history = extendLine(state.history.slice(0, state.index + 1), next);
     }
     goToMove(state.index + 1);
+  }
+
+  function playBoardMove(input) {
+    const current = state.history[state.index];
+    if (!current || !state.analysisChess) return false;
+
+    const move = state.analysisChess.move(input);
+    if (!move) return false;
+
+    let choice = current.children.findIndex(node =>
+      node.move.from === move.from && node.move.to === move.to &&
+      node.move.promotion === move.promotion);
+    if (choice < 0) {
+      const moveNumber = current.fen.split(" ")[5];
+      choice = current.children.length;
+      current.children.push({
+        fen: state.analysisChess.fen(),
+        san: move.san,
+        move,
+        label: `${moveNumber}${move.color === "w" ? "." : "..."}${move.san}`,
+        comment: "",
+        children: [],
+        parent: current,
+        isAnalysis: true
+      });
+    }
+
+    chooseContinuation(choice);
+    return true;
   }
 
   function squareToCoords(square, orientation) {
@@ -558,7 +588,8 @@
         button.type = "button";
         button.className = "pgn-variation-button";
         button.dataset.branchChoice = String(index);
-        button.textContent = index === 0 ? `${entry.label} · Hoofdlijn` : entry.label;
+        button.textContent = entry.isAnalysis ? `${entry.label} · Eigen variant`
+          : index === 0 ? `${entry.label} · Hoofdlijn` : entry.label;
         if (entry === state.history[state.index + 1]) {
           button.classList.add("is-selected");
         }
@@ -759,6 +790,76 @@
       !draft.text.trim() || !folder || Boolean(draftSaved(draft, folder));
   }
 
+  function activeCommentDraft() {
+    const draft = activeDraft();
+    if (!draft.commentEdit) {
+      const original = state.history[state.index].comment || "";
+      draft.commentEdit = { original, text: original };
+    }
+    return draft.commentEdit;
+  }
+
+  function commentSaved(draft, folder) {
+    return draft.attempt?.savedPath && draft.attempt.folder === folder &&
+      draft.attempt.comment === draft.text.trim();
+  }
+
+  function updateCommentSaveButton() {
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    const draft = activeCommentDraft();
+    document.querySelector("[data-save-comment]").disabled = savingComment || !folder ||
+      !draft.text.trim() || draft.text.trim() === draft.original.trim() || Boolean(commentSaved(draft, folder));
+  }
+
+  function updateCommentControls() {
+    document.querySelector("[data-pgn-comment-editor]").hidden = !state.viewEntry;
+    const draft = activeCommentDraft();
+    document.querySelector("[data-pgn-comment-action]").textContent =
+      draft.original.trim() ? "Commentaar bijwerken" : "Commentaar toevoegen";
+    document.querySelector("[data-pgn-comment-edit]").value = draft.text;
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    document.querySelector("[data-pgn-comment-status]").textContent = commentSaved(draft, folder)
+      ? "Verzonden naar " + draft.attempt.savedPath + ". Wordt later in de PGN verwerkt." : "";
+    updateCommentSaveButton();
+  }
+
+  async function savePositionComment() {
+    const folder = document.querySelector("[data-position-folder]").value.trim();
+    const status = document.querySelector("[data-pgn-comment-status]");
+    const draft = activeCommentDraft();
+    const comment = draft.text.trim();
+    if (savingComment || !folder || !comment || comment === draft.original.trim() || commentSaved(draft, folder)) return;
+
+    if (draft.attempt?.folder !== folder || draft.attempt.comment !== comment) {
+      const supersedes = draft.attempt?.savedPath || draft.attempt?.supersedes;
+      const action = draft.original.trim() ? "Commentaar bijwerken" : "Commentaar toevoegen";
+      const position = questionText("").split("\n\nMijn vraag\n")[0];
+      const text = "# Repertoirecommentaar\n\n" + position + "\n\nActie — " + action +
+        (supersedes ? "\nVervangt inboxverzoek — " + supersedes : "") +
+        "\n\n## Bestaand commentaar\n\n" + (draft.original || "(geen)") +
+        "\n\n## Nieuw commentaar\n\n" + comment +
+        "\n\nVerwerk alleen het commentaar bij deze stelling; behoud bestaande zetten, zijvarianten en hoofdstuklinks.\n";
+      draft.attempt = { folder, comment, supersedes, name: "Commentaar-" + crypto.randomUUID() + ".md", text };
+    }
+    const attempt = draft.attempt;
+    const stillCurrent = () => draft === activeCommentDraft() && draft.text.trim() === comment &&
+      document.querySelector("[data-position-folder]").value.trim() === folder;
+    try {
+      savingComment = true;
+      updateCommentSaveButton();
+      status.textContent = "Versturen naar inbox…";
+      const save = window.PgnViewer.saveQuestionToOneDrive;
+      if (!save) throw new Error("OneDrive is nog niet beschikbaar.");
+      attempt.savedPath = await save(folder, attempt.name, attempt.text);
+      if (stillCurrent()) status.textContent = "Verzonden naar " + attempt.savedPath + ". Wordt later in de PGN verwerkt.";
+    } catch (error) {
+      if (stillCurrent()) status.textContent = error.message || "De commentaarwijziging kon niet worden verstuurd.";
+    } finally {
+      savingComment = false;
+      updateCommentSaveButton();
+    }
+  }
+
   function updateShareControls() {
     document.querySelector("[data-pgn-share]").hidden = !state.viewEntry;
     document.querySelector("[data-open-position-source]").hidden = !state.preview || state.preview.source === "local";
@@ -769,6 +870,7 @@
       draftSaved(draft, folder) ? "Opgeslagen in " + draft.attempt.savedPath : "";
     document.querySelector("[data-position-copy-text]").hidden = true;
     updateSaveButton();
+    updateCommentControls();
   }
 
   function updatePositionUrl() {
@@ -1003,6 +1105,12 @@
       try { localStorage.setItem(inboxFolderKey, folder.value.trim()); } catch {}
     });
     folder.addEventListener("input", updateShareControls);
+    document.querySelector("[data-pgn-comment-edit]").addEventListener("input", event => {
+      activeCommentDraft().text = event.target.value;
+      document.querySelector("[data-pgn-comment-status]").textContent = "";
+      updateCommentSaveButton();
+    });
+    document.querySelector("[data-save-comment]").addEventListener("click", savePositionComment);
     document.querySelector("[data-position-question]").addEventListener("input", event => {
       activeDraft().text = event.target.value;
       document.querySelector("[data-position-status]").textContent = "";
@@ -1137,6 +1245,13 @@
           return;
         }
 
+        if (state.selectedSquare && state.legalMoves.some(move => move.to === squareName)) {
+          const from = state.selectedSquare;
+          event.preventDefault();
+          playBoardMove({ from, to: squareName, promotion: "q" });
+          return;
+        }
+
         const piece = state.analysisChess.get(squareName);
 
         if (piece && piece.color === state.analysisChess.turn()) {
@@ -1182,14 +1297,15 @@
         const piece = squareName ? state.analysisChess.get(squareName) : null;
 
         if (selectedMove) {
-          const move = state.analysisChess.move({
+          const played = playBoardMove({
             from: state.selectedSquare,
             to: squareName,
             promotion: "q"
           });
 
-          if (move) {
-            state.lastMove = move;
+          if (played) {
+            board.releasePointerCapture(event.pointerId);
+            return;
           }
 
           state.selectedSquare = null;

@@ -288,6 +288,52 @@ body {
   text-align: right;
 }
 
+.pgn-engine-variants {
+  width: min(100%, 480px);
+  margin: 12px 0;
+  font-size: 0.875rem;
+}
+
+.pgn-engine-variants summary,
+.pgn-comment-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pgn-comment-editor {
+  margin: 12px 0;
+}
+
+.pgn-comment-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+.pgn-engine-lines {
+  padding-left: 24px;
+}
+
+.pgn-engine-lines li {
+  margin: 8px 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.pgn-engine-lines strong {
+  margin-right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pgn-engine-depth {
+  color: #555;
+  margin-right: 10px;
+}
+
 .pgn-file-title {
   min-width: 0;
   margin: 0;

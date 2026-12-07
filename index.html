@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repertoire Viewer</title>
-  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=vrageninbox">
+  <link rel="stylesheet" href="./viewer/chess-markdown-viewer.css?v=enginevarianten">
   <meta name="theme-color" content="#385b42">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -90,7 +90,21 @@
               <button type="button" class="pgn-branch-nav" data-nav="mainline" aria-label="Hoofdvariant"><span class="pgn-nav-full">Hoofdvariant</span><span class="pgn-nav-short">Hoofd</span></button>
             </div>
             <span class="visually-hidden" data-pgn-board-status role="status"></span>
+            <details class="pgn-engine-variants" data-pgn-engine-variants>
+              <summary>Enginevarianten</summary>
+              <p class="viewer-status">Stockfish 19 Lite · scores vanuit wit</p>
+              <p class="viewer-status" data-pgn-engine-status>Stockfish rekent…</p>
+              <ol class="pgn-engine-lines" data-pgn-engine-lines></ol>
+            </details>
             <div class="pgn-comment" data-pgn-comment hidden></div>
+            <details class="pgn-comment-editor" data-pgn-comment-editor hidden>
+              <summary data-pgn-comment-action>Commentaar toevoegen</summary>
+              <p>Je wijziging gaat naar de inbox en wordt later in de PGN verwerkt.</p>
+              <label for="pgn-comment-edit">Commentaar bij deze stelling</label>
+              <textarea id="pgn-comment-edit" data-pgn-comment-edit rows="5"></textarea>
+              <button type="button" class="board-reset" data-save-comment>Verstuur wijziging naar inbox</button>
+              <p class="viewer-status" data-pgn-comment-status role="status"></p>
+            </details>
             <section class="pgn-variations" aria-label="Vervolgzetten" data-pgn-branches hidden></section>
             <div class="viewer-control" data-pgn-game-control hidden>
               <label for="pgn-game">Partij of hoofdstuk</label>
@@ -138,9 +152,9 @@
   <script src="./viewer/chess-0.10.3.min.js"></script>
   <script src="./viewer/repertoire-orientation.js"></script>
   <script src="./viewer/chess-markdown-viewer.js?v=stellingslink"></script>
-  <script src="./viewer/pgn-engine.js?v=engine-score"></script>
+  <script src="./viewer/pgn-engine.js?v=uitklapbare-varianten"></script>
   <script src="./viewer/position-link.js?v=vrageninbox"></script>
-  <script src="./viewer/pgn-viewer.js?v=vrageninbox"></script>
+  <script src="./viewer/pgn-viewer.js?v=meespelen-varianten"></script>
   <script src="./viewer/msal-browser.min.js"></script>
   <script src="./viewer/onedrive.js?v=vrageninbox"></script>
   <script src="./viewer/fflate-0.8.2.js"></script>
