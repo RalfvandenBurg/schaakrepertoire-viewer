@@ -223,7 +223,7 @@
   }
 
   function attachPgnLinkHandlers(root) {
-    if (root.dataset.oneDrive === "true") return;
+    if (root.dataset.oneDrive === "true" || root.dataset.archiveZip === "true") return;
     const links = root.querySelectorAll('a[href$=".pgn"], a[href*=".pgn?"]');
 
     links.forEach(function (link) {
@@ -1015,7 +1015,7 @@
     return content.innerHTML;
   }
 
-  function scrollToChapter(root) {
+  function scrollToChapter(root, fragment) {
     for (const heading of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
       const match = heading.textContent.match(/^(\d+\.\d+)(?![\d.])/);
       if (match) {
@@ -1023,13 +1023,13 @@
       }
     }
 
-    const chapter = document.getElementById(window.location.hash.slice(1));
+    const chapter = document.getElementById(fragment.slice(1));
     if (chapter && root.contains(chapter)) {
       requestAnimationFrame(function () { chapter.scrollIntoView({ block: "start" }); });
     }
   }
 
-  function renderMarkdown(root, markdown) {
+  function renderMarkdown(root, markdown, fragment = "") {
     const settings = extractMarkdownSettings(markdown);
     const effectiveOrientation = getEffectiveOrientation(root.dataset.repertoireOrientation || settings.orientation);
     const linkedSource = root.dataset.linkedSource;
@@ -1041,7 +1041,7 @@
     injectInlineSequenceBoards(root, effectiveOrientation);
     bindBoardInteractions(root);
     attachPgnLinkHandlers(root);
-    scrollToChapter(root);
+    scrollToChapter(root, fragment);
   }
 
   function bindOrientationControl(root) {
@@ -1117,16 +1117,14 @@
     bindOrientationControl(root);
 
     if (linkedChapter) {
-      root.dataset.linkedSource = new URL(linkedChapter.path, window.location.href).href;
-      root.dataset.repertoireOrientation = repertoireOrientationFromPath(linkedChapter.path) || "";
       const payload = params.get("markdown");
       if (payload) {
-        root.dataset.currentMarkdown = decodeBase64Unicode(payload);
-        renderMarkdown(root, root.dataset.currentMarkdown);
-        if (status) {
-          status.textContent = linkedChapter.title;
-        }
-        document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown" }));
+        window.RepertoireViewer.open(decodeBase64Unicode(payload), linkedChapter.title, {
+          source: "link",
+          linkedSource: new URL(linkedChapter.path, window.location.href).href,
+          orientation: repertoireOrientationFromPath(linkedChapter.path),
+          fragment: window.location.hash,
+        });
         return;
       }
     }
@@ -1150,12 +1148,12 @@
 
     try {
       const markdown = await loadMarkdown(markdownPath);
-      root.dataset.currentMarkdown = markdown;
-      renderMarkdown(root, markdown);
-      if (status) {
-        status.textContent = `Automatisch geladen: ${markdownPath}`;
-      }
-      document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown" }));
+      window.RepertoireViewer.open(markdown, `Automatisch geladen: ${markdownPath}`, {
+        source: "link",
+        linkedSource: linkedChapter ? new URL(markdownPath, window.location.href).href : "",
+        orientation: linkedChapter ? repertoireOrientationFromPath(markdownPath) : null,
+        fragment: window.location.hash,
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Onbekende viewer-fout";
       root.textContent = "Viewer-fout: " + message;
@@ -1165,21 +1163,30 @@
     }
   }
 
-  window.RepertoireViewer = {open(markdown, label, { source = "onedrive", orientation = null } = {}) {
+  window.RepertoireViewer = {open(markdown, label, {
+    source = "onedrive", orientation = null, path = "", linkedSource = "", fragment = "",
+  } = {}) {
     const root = document.querySelector('[data-markdown-root]');
-    root.dataset.oneDrive = String(source === "onedrive");
-    root.dataset.archiveZip = String(source === "zip");
-    root.dataset.linkedSource = "";
-    root.dataset.currentMarkdown = markdown;
-    root.dataset.repertoireOrientation = orientation || "";
     const control = document.querySelector("[data-board-orientation]");
     if (orientation && control) {
       control.value = "auto";
       updateBoardOrientation(control.value);
     }
-    renderMarkdown(root, markdown);
-    document.querySelector('[data-viewer-status]').textContent = label;
-    const shouldScroll = document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "markdown", cancelable: true }));
+    function renderDocument(anchor = "") {
+      root.dataset.oneDrive = String(source === "onedrive");
+      root.dataset.archiveZip = String(source === "zip");
+      root.dataset.linkedSource = linkedSource;
+      root.dataset.documentPath = path;
+      root.dataset.currentMarkdown = markdown;
+      root.dataset.repertoireOrientation = orientation || "";
+      renderMarkdown(root, markdown, anchor);
+      document.querySelector('[data-viewer-status]').textContent = label;
+    }
+    renderDocument(fragment);
+    const shouldScroll = document.dispatchEvent(new CustomEvent("viewer:show-document", {
+      detail: { type: "markdown", restore: renderDocument },
+      cancelable: true,
+    }));
     if (shouldScroll && source !== "local") root.scrollIntoView({ block: "start" });
   }};
   main();

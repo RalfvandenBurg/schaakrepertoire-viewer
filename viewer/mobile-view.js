@@ -5,29 +5,55 @@
   const documents = Array.from(viewerPane.querySelectorAll("[data-document-pane]"));
   const buttons = Array.from(switcher.querySelectorAll("[data-mobile-view]"));
   const scrollPositions = { browse: 0, view: 0 };
-  let active = "browse";
+  const entries = [{ pane: "browse", scroll: 0 }];
+  let active = entries[0];
+  let activeIndex = 0;
+  let openedDocument;
 
-  function show(next, openedDocument = false) {
-    if (active === next && !openedDocument) return;
-    if (active !== next) scrollPositions[active] = window.scrollY;
-    if (openedDocument) scrollPositions.view = 0;
+  history.replaceState({ repertoireView: 0 }, "");
+
+  function show(next) {
+    if (next === active) return;
+    active.scroll = scrollPositions[active.pane] = window.scrollY;
     active = next;
-    browserPane.hidden = next !== "browse";
-    viewerPane.hidden = next !== "view";
+    browserPane.hidden = next.pane !== "browse";
+    viewerPane.hidden = next.pane !== "view";
     for (const button of buttons) {
-      button.setAttribute("aria-pressed", String(button.dataset.mobileView === active));
+      button.setAttribute("aria-pressed", String(button.dataset.mobileView === next.pane));
     }
-    window.scrollTo(0, scrollPositions[next]);
+    if (next.pane === "view" && next.document) {
+      if (openedDocument !== next.document) next.document.restore?.();
+      openedDocument = next.document;
+      for (const pane of documents) {
+        pane.hidden = pane.dataset.documentPane !== openedDocument.type;
+      }
+    }
+    window.scrollTo(0, next.scroll);
+  }
+
+  function navigate(next) {
+    entries.splice(++activeIndex, Infinity, next);
+    history.pushState({ repertoireView: activeIndex }, "");
+    show(next);
   }
 
   for (const button of buttons) {
-    button.addEventListener("click", () => show(button.dataset.mobileView));
+    button.addEventListener("click", () => {
+      const pane = button.dataset.mobileView;
+      if (pane === active.pane) return;
+      navigate({ pane, document: openedDocument, scroll: scrollPositions[pane] });
+    });
   }
-  document.addEventListener("viewer:show-document", event => {
-    for (const pane of documents) {
-      pane.hidden = pane.dataset.documentPane !== event.detail;
+  window.addEventListener("popstate", event => {
+    const index = event.state?.repertoireView;
+    if (entries[index]) {
+      activeIndex = index;
+      show(entries[index]);
     }
-    show("view", true);
+  });
+  document.addEventListener("viewer:show-document", event => {
+    openedDocument = typeof event.detail === "string" ? { type: event.detail } : event.detail;
+    navigate({ pane: "view", document: openedDocument, scroll: 0 });
     event.preventDefault();
     buttons.find(button => button.dataset.mobileView === "view").focus({ preventScroll: true });
   });

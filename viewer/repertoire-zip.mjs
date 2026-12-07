@@ -92,7 +92,6 @@ if (panel) {
   const key = "selected";
   const decoder = new TextDecoder();
   let archive;
-  let activePath;
   let folder = "";
 
   function renderFolder(path) {
@@ -122,14 +121,13 @@ if (panel) {
     browser.hidden = false;
   }
 
-  function openDocument(path) {
+  function openDocument(path, fragment = "") {
     const file = archive.files.get(path);
     if (!file) throw new Error("Dit bestand staat niet in de geïmporteerde map.");
     const viewer = isPgn(path) ? window.PgnViewer : window.RepertoireViewer;
-    activePath = path;
     renderFolder(path.slice(0, path.lastIndexOf("/") + 1));
     const orientation = repertoireOrientationFromPath(path);
-    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), { source: "zip", orientation });
+    viewer.open(decoder.decode(file), "Geopend uit ZIP: " + path.split("/").at(-1), { source: "zip", orientation, path, fragment });
   }
 
   async function run(action) {
@@ -180,8 +178,8 @@ if (panel) {
       if (!documentExtension.test(href.split(/[?#]/)[0]) || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const path = relativeDocument(activePath, href);
-      if (path) openDocument(path);
+      const path = relativeDocument(surface.dataset.documentPath, href);
+      if (path) openDocument(path, new URL(href, location.href).hash);
     });
   }, true));
 

@@ -109,20 +109,20 @@
     finally {reader.releaseLock();}
     return {name:item.name, text:await new Blob(chunks).text()};
   }
-  async function openFile(parts) {
+  async function openFile(parts, fragment = '') {
     say('Bestand uit OneDrive lezen…');
     const file = await readFile(parts);
     activePath = parts.slice();
     const viewer = /\.pgn$/i.test(file.name) ? window.PgnViewer : window.RepertoireViewer;
     const orientation = repertoireOrientationFromPath([root.name, ...parts].join('/'));
-    viewer.open(file.text, 'OneDrive: ' + file.name, { source: 'onedrive', orientation });
+    viewer.open(file.text, 'OneDrive: ' + file.name, { source: 'onedrive', orientation, path: parts.join('/'), fragment });
     say('Geopend uit OneDrive: ' + file.name + '. Gebruik Opnieuw laden om wijzigingen op te halen.');
   }
-  function relativePath(href) {
-    if (!activePath || /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(href)) return null;
+  function relativePath(sourcePath, href) {
+    if (!sourcePath || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href)) return null;
     const path = href.split(/[?#]/)[0];
     if (!isDocument(path)) return null;
-    const parts = activePath.slice(0,-1);
+    const parts = sourcePath.split('/').slice(0,-1);
     for (const segment of path.split('/')) {
       const part = decodeURIComponent(segment);
       if (!part || part === '.') continue;
@@ -175,8 +175,12 @@
     if (!link || !surface.contains(link)) return;
     const href = link.getAttribute('href');
     try {
-      const parts = relativePath(href);
-      if (parts) {event.preventDefault(); event.stopImmediatePropagation(); run(() => openFile(parts));}
+      const parts = relativePath(surface.dataset.documentPath, href);
+      if (parts) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        run(() => openFile(parts, new URL(href, location.href).hash));
+      }
     } catch (error) {event.preventDefault(); say(errorText(error));}
   },true));
   run(initialize);

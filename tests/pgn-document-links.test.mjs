@@ -6,15 +6,17 @@ import { relativeDocument } from "../viewer/repertoire-zip.mjs";
 
 const source = await readFile(new URL("../viewer/pgn-viewer.js", import.meta.url), "utf8");
 const renderSource = source.slice(source.indexOf("  function renderComment("), source.indexOf("  function openChapter("));
-function render(comment) {
+function render(comment, fromRepertoire = false) {
   const context = {
     state: { chapterTargets: new Map([["10.24", {}]]) },
     getChapterTextUrl: () => "hoofdstuktekst.html",
+    getChapterTextFragment: () => "",
     document: { createElement: () => ({ dataset: {}, setAttribute(name, value) { this[name] = value; } }) },
   };
   vm.createContext(context);
   vm.runInContext(renderSource, context);
   const container = {
+    dataset: { archiveZip: String(fromRepertoire) },
     children: [],
     replaceChildren() { this.children = []; },
     append(value) { this.children.push(value); },
@@ -41,6 +43,14 @@ test("bestaande hoofdstuknummers en hoofdstuktekstlinks blijven werken", () => {
   assert.equal(links.length, 2);
   assert.equal(links[0].dataset.chapterLink, "10.24");
   assert.equal(links[1].href, "hoofdstuktekst.html");
+});
+
+test("een hoofdstuktekstlink behoudt zijn relatieve pad in een geïmporteerd repertoire", () => {
+  const [link] = render("Zie ../Hollands/03-hoofdstuk-11-vertaald.md", true)
+    .filter(value => typeof value === "object");
+  assert.equal(link.href, "../Hollands/03-hoofdstuk-11-vertaald.md");
+  assert.equal(link.dataset.documentLink, "true");
+  assert.equal(link.target, undefined);
 });
 
 test("ZIP-links blijven binnen de geïmporteerde map en openen geen externe protocollen", () => {

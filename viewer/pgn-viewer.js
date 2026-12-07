@@ -16,7 +16,7 @@
 
   const updateEnginePosition = window.createPgnAnalysis();
 
-  const state = {
+  let state = {
     orientation: "white",
     sourceOrientation: "white",
     pgnText: "",
@@ -618,8 +618,7 @@
     return targets;
   }
 
-  function getChapterTextUrl(node, documentNumber) {
-    const url = new URL("./repertoire-viewer.html", window.location.href);
+  function getChapterTextFragment(node, documentNumber) {
     const game = state.games[state.gameIndex];
     let chapter;
     for (let position = node; position && !chapter; position = position.parent) {
@@ -627,24 +626,27 @@
     }
     const gameChapter = game?.headers.Event?.match(/^(\d+\.\d+)(?![\d.])/)?.[1];
     chapter ||= gameChapter?.startsWith(`${documentNumber}.`) ? gameChapter : null;
+    return chapter ? `#hoofdstuk-${chapter}` : "";
+  }
 
+  function getChapterTextUrl(node, documentNumber) {
+    const url = new URL("./index.html", window.location.href);
     const documentId = `hoofdstuk-${documentNumber}`;
     url.searchParams.set("document", documentId);
     if (state.chapterMarkdown && (state.chapterDocument || "hoofdstuk-10") === documentId) {
       url.searchParams.set("markdown", state.chapterMarkdown);
     }
-    if (chapter) {
-      url.hash = `hoofdstuk-${chapter}`;
-    }
+    url.hash = getChapterTextFragment(node, documentNumber);
     return url.href;
   }
 
   function renderComment(container, node) {
     const comment = node?.comment || "";
+    const fromRepertoire = container.dataset.oneDrive === "true" || container.dataset.archiveZip === "true";
     container.replaceChildren();
     container.hidden = !comment;
     let offset = 0;
-    const references = /\[(?<label>[^\]\r\n]+)\]\((?<path>(?![a-z][a-z0-9+.-]*:|\/)[^)\r\n]+?\.(?:pgn|md|markdown))\)|(?:\.\.\/(?:Benoni|Hollands)\/)?03-hoofdstuk-(?<document>10|11)-vertaald\.md\b|(?<chapter>(?<![\p{L}\d.])\d+\.\d+(?![\p{L}\d]|\.\d))/giu;
+    const references = /\[(?<label>[^\]\r\n]+)\]\((?<path>(?![a-z][a-z0-9+.-]*:|\/)[^)\r\n]+?\.(?:pgn|md|markdown)(?:#[^)\r\n]*)?)\)|(?:\.\.\/(?:Benoni|Hollands)\/)?03-hoofdstuk-(?<document>10|11)-vertaald\.md\b|(?<chapter>(?<![\p{L}\d.])\d+\.\d+(?![\p{L}\d]|\.\d))/giu;
     for (const match of comment.matchAll(references)) {
       const chapter = match.groups.chapter;
       if (chapter && !state.chapterTargets.has(chapter)) {
@@ -654,10 +656,11 @@
       container.append(comment.slice(offset, match.index));
       const link = document.createElement("a");
       link.textContent = match.groups.label || match[0];
-      if (match.groups.path) {
-        link.setAttribute("href", match.groups.path);
+      if (match.groups.path || (fromRepertoire && match.groups.document)) {
+        const href = match.groups.path || match[0] + getChapterTextFragment(node, match.groups.document);
+        link.setAttribute("href", href);
         link.dataset.documentLink = "true";
-        link.title = "Open " + match.groups.label;
+        link.title = "Open " + link.textContent;
       } else if (chapter) {
         link.href = `#hoofdstuk-${chapter}`;
         link.dataset.chapterLink = chapter;
@@ -719,7 +722,7 @@
     updateMoveList();
   }
 
-  function loadPgnText(pgnText, sourceLabel, { orientation = null, source = "local" } = {}) {
+  function loadPgnText(pgnText, sourceLabel, { orientation = null, source = "local", path = "" } = {}) {
     const parsedGames = splitPgnText(pgnText).map(function (chunk) {
       const parsed = parsePgn(chunk);
 
@@ -745,25 +748,43 @@
     }
 
     const commentBox = document.querySelector("[data-pgn-comment]");
-    if (commentBox) {
+    function setDocumentSource() {
+      if (!commentBox) return;
       commentBox.dataset.oneDrive = String(source === "onedrive");
       commentBox.dataset.archiveZip = String(source === "zip");
+      commentBox.dataset.documentPath = path;
     }
+    setDocumentSource();
+    state = { ...state };
     state.sourceOrientation = orientation === "black" ? "black" : "white";
     const control = document.querySelector("[data-pgn-orientation]");
     if (orientation) control.value = "auto";
+    state.orientationMode = control.value;
     state.orientation = control.value === "auto" ? state.sourceOrientation : control.value;
     state.games = parsedGames;
     state.chapterTargets = indexChapters(parsedGames);
     setActiveGame(0);
     updateGameSelector();
 
-    if (status) {
-      status.textContent = parsedGames.length > 1
-        ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
-        : sourceLabel;
-    }
-    return document.dispatchEvent(new CustomEvent("viewer:show-document", { detail: "pgn", cancelable: true }));
+    const label = parsedGames.length > 1
+      ? `${sourceLabel} ${parsedGames.length} partijen gevonden.`
+      : sourceLabel;
+    if (status) status.textContent = label;
+    const documentState = state;
+    return document.dispatchEvent(new CustomEvent("viewer:show-document", {
+      detail: {
+        type: "pgn",
+        restore() {
+          state = documentState;
+          setDocumentSource();
+          control.value = state.orientationMode;
+          if (status) status.textContent = label;
+          renderState();
+          updateGameSelector();
+        },
+      },
+      cancelable: true,
+    }));
   }
 
   async function tryLoadFromQuery() {
@@ -840,6 +861,7 @@
 
     if (orientation) {
       orientation.addEventListener("change", function () {
+        state.orientationMode = orientation.value;
         state.orientation = orientation.value === "auto" ? state.sourceOrientation : orientation.value;
         renderState();
       });
