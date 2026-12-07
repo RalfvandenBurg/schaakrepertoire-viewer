@@ -166,6 +166,7 @@ if (panel) {
       archive = imported;
       status.textContent = files.size + " bestanden beschikbaar op dit toestel.";
       renderFolder("");
+      await window.PgnViewer.restorePositionSource("zip");
     } finally {
       picker.disabled = false;
       picker.value = "";
@@ -200,5 +201,8 @@ if (panel) {
     if (pending) openDocument(pending);
   });
   picker.disabled = true;
-  initialization.finally(() => { picker.disabled = false; });
+  initialization.finally(() => {
+    picker.disabled = false;
+    void window.PgnViewer.restorePositionSource("zip");
+  });
 }

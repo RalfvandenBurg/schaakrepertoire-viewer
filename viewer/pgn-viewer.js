@@ -17,6 +17,7 @@
   const updateEnginePosition = window.createPgnAnalysis();
   const positionLink = window.RepertoirePosition;
   const positionSources = {};
+  const positionRestores = new WeakMap();
   const inboxFolderKey = "repertoire.onedrive.questionFolder";
   let savingQuestion = false;
   let savingComment = false;
@@ -1062,14 +1063,15 @@
     }
   }
 
-  async function openPositionSource(button) {
+  async function openPositionSource(button = null) {
     const position = currentPosition();
     const entry = state.viewEntry;
     const positionUrl = entry.url;
+    const replaceCurrent = Boolean(state.preview);
     const status = document.querySelector("[data-position-status]");
     const stillCurrent = () => state.viewEntry === entry && entry.url === positionUrl &&
-      !button.closest("[hidden]");
-    button.disabled = true;
+      (!button || !button.closest("[hidden]"));
+    if (button) button.disabled = true;
     status.textContent = "Originele partij openen…";
     try {
       const readSource = positionSources[position.source];
@@ -1079,13 +1081,28 @@
         loadPgnText(text, `Geopend uit repertoire: ${position.path}`, {
           source: position.source, path: position.path, orientation: position.orientation, position,
           questionDraft: activeDraft(),
+          replaceCurrent,
         });
+        return true;
       }
     } catch (error) {
       if (stillCurrent()) status.textContent = error.message || "De originele partij kon niet worden geopend.";
     } finally {
-      button.disabled = false;
+      if (button) button.disabled = false;
     }
+    return false;
+  }
+
+  function restorePositionSource(source) {
+    const entry = state.viewEntry;
+    if (!entry || state.preview?.source !== source || !positionSources[source]) {
+      return Promise.resolve(false);
+    }
+    if (positionRestores.has(entry)) return positionRestores.get(entry);
+    const request = openPositionSource();
+    positionRestores.set(entry, request);
+    request.finally(() => positionRestores.delete(entry));
+    return request;
   }
 
   function loadPgnText(pgnText, sourceLabel, options = {}) {
@@ -1123,7 +1140,7 @@
     return openGames(parsedGames, label, { ...options, match });
   }
 
-  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview, questionDraft, newAnalysis = null } = {}) {
+  function openGames(games, label, { orientation = null, source = "local", path = "", match, preview, questionDraft, newAnalysis = null, replaceCurrent = false } = {}) {
     const status = document.querySelector("[data-pgn-status]");
     const commentBox = document.querySelector("[data-pgn-comment]");
     function setDocumentSource() {
@@ -1149,7 +1166,7 @@
     state.viewEntry = {
       type: "pgn",
       url: positionLink.url(window.location.href, currentPosition()),
-      replace: Boolean(preview),
+      replace: Boolean(preview || replaceCurrent),
       restore() {
         state = documentState;
         setDocumentSource();
@@ -1176,6 +1193,7 @@
       const match = positionLink.findGame(games, position);
       if (match) {
         openGames(games, "Stelling geopend via een gedeelde link.", { match, preview: position, orientation: position.orientation });
+        void restorePositionSource(position.source);
         return true;
       }
     }
@@ -1483,6 +1501,6 @@
     await tryLoadFromQuery();
   }
 
-  window.PgnViewer = { open: loadPgnText, positionSources, playEngineLine };
+  window.PgnViewer = { open: loadPgnText, positionSources, playEngineLine, restorePositionSource };
   main();
 })();

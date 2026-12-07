@@ -75,7 +75,7 @@ function viewer(pgn = '[Event "Test"]\n\n1. e4 { Uitleg bij e4. } e5 (1... c5 2.
   vm.runInContext(source.replace("\n  main();", `
     window.testApi = {
       get state() { return state; }, bindControls, playBoardMove, goToMove,
-      chooseContinuation, setActiveGame, questionText, currentPosition
+      chooseContinuation, setActiveGame, questionText, currentPosition, tryLoadFromQuery
     };`), context);
   context.testApi.bindControls();
   context.PgnViewer.open(pgn, "Testbestand", { source: "onedrive", path: "Test/02-repertoire.pgn" });
@@ -399,4 +399,94 @@ test("een aangeklikte enginevariant bewaart onderpromoties en gaat mee in een ni
   v.context.PgnViewer.saveQuestionToOneDrive = async (folder, name, text) => { exported = text; return folder + "/" + name; };
   await v.nodes.get("[data-analysis-send]").emit("click");
   assert.match(exported, /42\.a8=Q\+ \( 42\.a8=N 42\.\.\.Kg7 \)/);
+});
+
+const bookPgn = '[Event "Boektest"]\n[Source "Marin, hoofdstuk 12"]\n\n1. e4 { Zie [Boekhoofdstuk](01-notities.md). Uitleg bij deze zet. } e5 (1... c5 2. Nf3) *';
+
+async function positionPreview() {
+  const v = viewer(bookPgn);
+  v.drag("e2", "e4");
+  const position = { ...v.api.currentPosition(), orientation: "black" };
+  v.context.location.href = v.context.RepertoirePosition.url(v.context.location.href, position);
+  await v.api.tryLoadFromQuery();
+  assert.ok(v.api.state.preview);
+  assert.equal(v.api.state.history[1].comment, "");
+  return v;
+}
+
+test("herladen herstelt boekverwijzing, tekst en zijvarianten zodra OneDrive beschikbaar is", async () => {
+  const v = await positionPreview();
+  let calls = 0;
+  v.context.PgnViewer.positionSources.onedrive = async path => {
+    calls++;
+    assert.equal(path, "Test/02-repertoire.pgn");
+    return bookPgn;
+  };
+  assert.equal(await v.context.PgnViewer.restorePositionSource("onedrive"), true);
+  assert.equal(calls, 1);
+  assert.equal(v.api.state.preview, undefined);
+  assert.equal(v.api.state.index, 1);
+  assert.equal(v.api.state.orientation, "black");
+  assert.equal(v.api.state.games[0].headers.Source, "Marin, hoofdstuk 12");
+  assert.equal(v.api.state.history[1].children.length, 2);
+  const content = v.nodes.get("[data-pgn-comment]").children;
+  assert.ok(content.some(child => child.textContent === "Boekhoofdstuk" && child.href === "01-notities.md"));
+  assert.match(content.filter(child => typeof child === "string").join(""), /Uitleg bij deze zet/);
+  assert.equal(v.nodes.get("[data-pgn-comment]").dataset.documentPath, "Test/02-repertoire.pgn");
+  assert.equal(v.api.state.viewEntry.replace, true);
+  assert.equal(await v.context.PgnViewer.restorePositionSource("onedrive"), false);
+  assert.equal(calls, 1);
+});
+
+test("een al beschikbare bron wordt automatisch hersteld en gelijktijdige verzoeken worden gebundeld", async () => {
+  const v = await positionPreview();
+  let complete, calls = 0;
+  v.context.PgnViewer.positionSources.onedrive = () => {
+    calls++;
+    return new Promise(resolve => { complete = resolve; });
+  };
+  await v.api.tryLoadFromQuery();
+  const first = v.context.PgnViewer.restorePositionSource("onedrive");
+  const second = v.context.PgnViewer.restorePositionSource("onedrive");
+  assert.equal(first, second);
+  assert.equal(calls, 1);
+  complete(bookPgn);
+  assert.equal(await first, true);
+  assert.match(v.api.state.history[1].comment, /Boekhoofdstuk/);
+});
+
+test("een onbereikbare bron laat de stelling bruikbaar en kan later opnieuw worden opgehaald", async () => {
+  const v = await positionPreview();
+  const fen = v.api.state.analysisChess.fen();
+  v.context.PgnViewer.positionSources.onedrive = async () => { throw new Error("Meld je aan bij OneDrive."); };
+  assert.equal(await v.context.PgnViewer.restorePositionSource("zip"), false);
+  assert.equal(await v.context.PgnViewer.restorePositionSource("onedrive"), false);
+  assert.ok(v.api.state.preview);
+  assert.equal(v.api.state.analysisChess.fen(), fen);
+  assert.match(v.nodes.get("[data-position-status]").textContent, /Meld je aan/);
+  v.context.PgnViewer.positionSources.onedrive = async () => bookPgn;
+  assert.equal(await v.context.PgnViewer.restorePositionSource("onedrive"), true);
+  assert.equal(v.api.state.analysisChess.fen(), fen);
+});
+
+test("een vertraagde bronrespons overschrijft geen inmiddels geopende andere partij", async () => {
+  const v = await positionPreview();
+  let complete;
+  v.context.PgnViewer.positionSources.onedrive = () => new Promise(resolve => { complete = resolve; });
+  const pending = v.context.PgnViewer.restorePositionSource("onedrive");
+  v.context.PgnViewer.open('[Event "Andere partij"]\n\n1. d4 *', "Ander bestand");
+  complete(bookPgn);
+  assert.equal(await pending, false);
+  assert.equal(v.api.state.title, "Andere partij");
+  assert.equal(v.api.state.history[1].san, "d4");
+});
+
+test("een gewijzigde bron zonder de gedeelde variant vervangt de geopende stelling niet", async () => {
+  const v = await positionPreview();
+  const fen = v.api.state.analysisChess.fen();
+  v.context.PgnViewer.positionSources.onedrive = async () => '[Event "Boektest"]\n\n1. d4 *';
+  assert.equal(await v.context.PgnViewer.restorePositionSource("onedrive"), false);
+  assert.ok(v.api.state.preview);
+  assert.equal(v.api.state.analysisChess.fen(), fen);
+  assert.match(v.nodes.get("[data-position-status]").textContent, /niet teruggevonden/);
 });

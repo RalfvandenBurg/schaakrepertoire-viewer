@@ -242,6 +242,7 @@
       }
     }
     await openFolder();
+    await window.PgnViewer.restorePositionSource('onedrive');
   }
   $('folder').value = localStorage.getItem(STORE + 'folder') || defaultPath;
   $('login').addEventListener('click', () => run(async () => {
@@ -255,7 +256,10 @@
     document.querySelector('[data-markdown-root]')?.replaceChildren();
     await auth.logoutRedirect({account, postLogoutRedirectUri:redirectUri});
   }));
-  $('open').addEventListener('click', () => run(() => openFolder()));
+  $('open').addEventListener('click', () => run(async () => {
+    await openFolder();
+    await window.PgnViewer.restorePositionSource('onedrive');
+  }));
   $('up').addEventListener('click', () => run(() => listFolder(current.slice(0,-1))));
   $('refresh').addEventListener('click', () => run(async () => { await listFolder(current); if(activePath) await openFile(activePath); }));
   $('more').addEventListener('click', () => run(() => listFolder(current,true)));
