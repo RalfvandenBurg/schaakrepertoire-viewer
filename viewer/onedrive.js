@@ -65,14 +65,28 @@
     $('folder').value = path;
     return parts;
   }
-  async function openFolder(relativeParts = []) {
+  function folderLocation() {
     const parts = saveFolderPath();
+    const index = parts.findIndex(part => /^(?:01-Repertoire|04-Training)$/i.test(part));
+    return index >= 0
+      ? { base: parts.slice(0, index), folder: parts.slice(index), project: true }
+      : { base: parts, folder: [], project: false };
+  }
+  function documentParts(parts) {
+    if (root.project && parts.length && !/^(?:00-Inbox|01-Repertoire|02-Eigen-partijen|03-Studiebibliotheek|04-Training|05-Software-en-databases|90-Archief)$/i.test(parts[0])) {
+      return ['01-Repertoire', ...parts];
+    }
+    return parts;
+  }
+  async function openFolder(relativeParts = null) {
+    const configured = folderLocation();
+    const parts = configured.base;
     say('Repertoiremap in OneDrive openen…');
-    const item = await graph('/me/drive/root:/' + parts.map(enc).join('/'));
+    const item = await graph(parts.length ? '/me/drive/root:/' + parts.map(enc).join('/') : '/me/drive/root');
     if (!item.folder || item.remoteItem) throw new Error('Kies een map in je eigen OneDrive.');
-    root = {id:item.id, name:parts.join('/')};
+    root = {id:item.id, name:parts.join('/') || item.name, project:configured.project};
     activePath = null;
-    await listFolder(relativeParts);
+    await listFolder(relativeParts === null ? configured.folder : documentParts(relativeParts));
   }
   async function listFolder(parts, more = false) {
     say('Bestanden uit OneDrive ophalen…');
@@ -114,7 +128,7 @@
     return {name:item.name, text:await new Blob(chunks).text()};
   }
   async function readFile(parts) {
-    return readDocument(await graph(itemUrl(parts)));
+    return readDocument(await graph(itemUrl(documentParts(parts))));
   }
 
   function showAccount(nextAccount) {
@@ -169,7 +183,7 @@
     if (target.some(part => !part || /[. ]$|[\\:*?"<>|\u0000-\u001f]/.test(part))) {
       throw new Error('Vul een geldig relatief mappad in.');
     }
-    const rootParts = saveFolderPath().slice(0, -1);
+    const rootParts = folderLocation().base;
     const [inbox, ...subfolders] = target;
     try {
       const accessToken = await writeToken();
@@ -204,6 +218,7 @@
   async function openFile(parts, fragment = '') {
     say('Bestand uit OneDrive lezen…');
     const file = await readFile(parts);
+    parts = documentParts(parts);
     activePath = parts.slice();
     const viewer = /\.pgn$/i.test(file.name) ? window.PgnViewer : window.RepertoireViewer;
     const orientation = repertoireOrientationFromPath([root.name, ...parts].join('/'));
@@ -223,6 +238,20 @@
     }
     return parts;
   }
+  const preparationKey = STORE + 'preparations';
+  const query = new URL(location.href).searchParams;
+  if (query.get('section') === 'preparations' || query.has('preparation')) {
+    sessionStorage.setItem(preparationKey, query.get('preparation') || '');
+  }
+  async function openPreparations(name = '') {
+    if (name && !/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(name)) {
+      throw new Error('Ongeldige naam voor een voorbereiding.');
+    }
+    const parts = ['04-Training', 'Voorbereidingen', ...(name ? [name] : [])];
+    await openFolder(parts);
+    if (name) await openFile([...parts, '01-notities.md']);
+    else say('Kies een actieve voorbereiding. Open 01-notities.md voor het speelplan of 02-voorbereiding.pgn om na te spelen.');
+  }
   async function initialize() {
     auth = new msal.PublicClientApplication({auth:{clientId, authority:'https://login.microsoftonline.com/consumers', redirectUri, navigateToLoginRequestUrl:false},cache:{cacheLocation:'sessionStorage'}});
     await auth.initialize();
@@ -231,6 +260,12 @@
     const currentAccount = result?.account || auth.getAllAccounts()[0];
     if (!currentAccount) {say('Meld je aan met het Microsoft-account voor je OneDrive.'); return;}
     showAccount(currentAccount);
+    const preparation = sessionStorage.getItem(preparationKey);
+    if (preparation !== null) {
+      await openPreparations(preparation);
+      sessionStorage.removeItem(preparationKey);
+      return;
+    }
     const pending = sessionStorage.getItem(STORE + 'pending');
     if (pending) {
       sessionStorage.removeItem(STORE + 'pending');
@@ -259,6 +294,15 @@
   $('open').addEventListener('click', () => run(async () => {
     await openFolder();
     await window.PgnViewer.restorePositionSource('onedrive');
+  }));
+  $('preparations')?.addEventListener('click', () => run(async () => {
+    sessionStorage.setItem(preparationKey, '');
+    if (!account) {
+      say('Meld je aan bij Microsoft om je voorbereidingen te openen.');
+      return;
+    }
+    await openPreparations();
+    sessionStorage.removeItem(preparationKey);
   }));
   $('up').addEventListener('click', () => run(() => listFolder(current.slice(0,-1))));
   $('refresh').addEventListener('click', () => run(async () => { await listFolder(current); if(activePath) await openFile(activePath); }));
